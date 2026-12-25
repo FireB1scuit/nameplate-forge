@@ -523,8 +523,11 @@ export class Viewer {
     const H = this.host.clientHeight;
     const z = this.built?.zones;
     if (!z || this.goal || this.u.uFlat.value > 0 || W < 520 || H < 420) return null;
-    const w = Math.round(Math.min(W - 40, 720));
-    const h = Math.round(Math.min(H * 0.24, Math.max(44, (w * z.nv) / z.nu + 14)));
+    const shape = this.design!.base.shape;
+    if ((shape !== 'round' && shape !== 'oval') || this.built!.info.degrees < 60) return null; // all of it is in view already
+    const most = H * 0.15;
+    const w = Math.round(Math.min(W - 40, 720, ((most - 12) * z.nu) / z.nv + 24));
+    const h = Math.round(Math.min(most, Math.max(44, (w * z.nv) / z.nu + 12)));
     return { x: Math.round((W - w) / 2), y: 58, w, h };
   }
 
