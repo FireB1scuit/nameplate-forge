@@ -65,8 +65,8 @@ const CLICK = 4;
 
 type Hit = { x: number; y: number };
 type Grab =
-  | { kind: 'symbol'; id: string; at: Hit; x: number; y: number; way: 1 | -1 }
-  | { kind: 'line'; id: string; at: Hit; x: number; y: number }
+  | { kind: 'symbol'; id: string; at: Hit; x: number; y: number; way: 1 | -1; room: [Vec2, Vec2] }
+  | { kind: 'line'; id: string; at: Hit; x: number; y: number; room: [Vec2, Vec2] }
   | { kind: 'turn'; id: string; cx: number; cy: number; size: number; r: number; a: number; rotation: number; way: 1 | -1 };
 
 export class Viewer {
@@ -323,6 +323,7 @@ export class Viewer {
     this.built = b;
     this.design = d;
     this.surf = new PlateSurface(d, b.info.y0, b.info.y1);
+    this.surf.shift = b.info.shift;
     const geo = new THREE.BufferGeometry();
     const buf = new THREE.InterleavedBuffer(b.vertices, STRIDE);
     const put = (name: string, n: number, o: number) => geo.setAttribute(name, new THREE.InterleavedBufferAttribute(buf, n, o));
@@ -686,9 +687,9 @@ export class Viewer {
             this.handle.visible = true;
           }
         });
-    } else if (st.tab === 'name' || st.tab === 'fonts') {
-      const l = built.info.lines.find((x) => x.id === st.line);
-      if (l && built.info.lines.length > 1) draw((l.box[0] + l.box[2]) / 2, (l.box[1] + l.box[3]) / 2, (l.box[2] - l.box[0]) / 2 + 0.2, (l.box[3] - l.box[1]) / 2 + 0.2, 0, 0.6);
+    } else if (st.tab === 'name' || (st.tab === 'fonts' && built.info.lines.length > 1)) {
+      const l = built.info.lines.find((x) => x.id === st.line) ?? built.info.lines[0];
+      if (l) draw((l.box[0] + l.box[2]) / 2, (l.box[1] + l.box[3]) / 2, (l.box[2] - l.box[0]) / 2 + 0.2, (l.box[3] - l.box[1]) / 2 + 0.2, 0, 0.6);
     }
     if (!pts.length) return;
     this.box.geometry.dispose();
@@ -728,6 +729,18 @@ export class Viewer {
     return Math.hypot((v.x - ndc.x) * el.clientWidth, (v.y - ndc.y) * el.clientHeight) < (e.pointerType === 'touch' ? 52 : 28);
   }
 
+  /** Only the tab about a thing lets you drag it; on any other tab a drag turns the view. */
+  private movable(p: ReturnType<Viewer['pick']>) {
+    const { tab } = useForge.getState();
+    return (!!p?.symbol && tab === 'symbols') || (!!p?.line && tab === 'name');
+  }
+  /** How far something may be dragged each way before its edge reaches the edge of the plate. */
+  private room([x0, x1]: Vec2, [y0, y1]: Vec2): [Vec2, Vec2] {
+    const { W, y0: low, y1: high } = this.built!.info;
+    const way = (a: number, b: number): Vec2 => [Math.min(0, a, b), Math.max(0, a, b)];
+    return [way(-W / 2 - x0, W / 2 - x1), way(low - y0, high - y1)];
+  }
+
   private bindPointer() {
     const el = this.renderer.domElement;
     let grab: Grab | null = null;
@@ -744,16 +757,17 @@ export class Viewer {
         const a = h.x - copy.x;
         const b = h.y - copy.y;
         grab = { kind: 'turn', id: sel.id, cx: copy.x, cy: copy.y, size: sel.size, r: Math.max(0.3, Math.hypot(a, b)), a: Math.atan2(b, a), rotation: sel.rotation, way: copy.rotation === sel.rotation ? 1 : -1 };
-      } else if (what?.symbol) {
+      } else if (what?.symbol && st.tab === 'symbols') {
         const s = st.design.symbols.find((q) => q.id === what.symbol!.id);
         if (!s) return;
-        grab = { kind: 'symbol', id: s.id, at: what.at, x: s.x, y: s.y, way: what.symbol.side === 1 ? -1 : 1 };
+        grab = { kind: 'symbol', id: s.id, at: what.at, x: what.symbol.moved[0], y: what.symbol.moved[1], way: what.symbol.side === 1 ? -1 : 1, room: this.room([what.symbol.x, what.symbol.x], [what.symbol.y, what.symbol.y]) };
         this.open('symbols', s.id);
-      } else if (what?.line) {
+      } else if (what?.line && st.tab === 'name') {
         const l = st.design.lines.find((q) => q.id === what.line);
-        if (!l) return;
-        grab = { kind: 'line', id: l.id, at: what.at, x: l.x, y: l.y };
-        this.open(st.tab === 'fonts' ? 'fonts' : 'name', l.id);
+        const on = this.built?.info.lines.find((q) => q.id === what.line);
+        if (!l || !on) return;
+        grab = { kind: 'line', id: l.id, at: what.at, x: on.moved[0], y: on.moved[1], room: this.room([on.box[0], on.box[2]], [on.box[1], on.box[3]]) };
+        this.open('name', l.id);
       }
       if (!grab) return;
       e.stopImmediatePropagation();
@@ -765,7 +779,7 @@ export class Viewer {
       if (!grab) {
         if (e.buttons) return;
         const p = this.pick(e);
-        el.style.cursor = this.onHandle(e) ? 'nwse-resize' : p?.symbol || p?.line ? 'move' : p?.tab ? 'pointer' : '';
+        el.style.cursor = this.onHandle(e) ? 'nwse-resize' : this.movable(p) ? 'move' : p ? 'pointer' : '';
         return;
       }
       if (!start?.moved) return;
@@ -784,8 +798,9 @@ export class Viewer {
         return;
       }
       const way = grab.kind === 'symbol' ? grab.way : 1;
-      const x = snap(grab.x + way * (h.x - grab.at.x));
-      const y = snap(grab.y + h.y - grab.at.y);
+      const within = (v: number, [lo, hi]: Vec2) => Math.max(lo, Math.min(hi, v));
+      const x = snap(grab.x + way * within(h.x - grab.at.x, grab.room[0]));
+      const y = snap(grab.y + within(h.y - grab.at.y, grab.room[1]));
       if (grab.kind === 'symbol') edit.symbol(grab.id, { x, y });
       else edit.line(grab.id, { x, y });
       this.guide(x === 0, y === 0);
@@ -799,7 +814,9 @@ export class Viewer {
         useForge.getState().end();
       } else if (start && !start.moved) {
         const w = start.what;
-        if (w?.tab) this.open(w.tab, w.side);
+        if (w?.symbol) this.open('symbols', w.symbol.id);
+        else if (w?.line) this.open(useForge.getState().tab === 'fonts' ? 'fonts' : 'name', w.line);
+        else if (w?.tab) this.open(w.tab, w.side);
         else useForge.getState().select(null);
       }
       start = null;

@@ -2,7 +2,7 @@
 import { create } from 'zustand';
 import { rasterise } from './art/raster';
 import { artKey, artsIn, fontsIn, sameShape, type Art, type Design } from './design';
-import { fontFor, findFont } from './data/fonts';
+import { FONTS, fontFor, findFont } from './data/fonts';
 import { fontBytes } from './fontfaces';
 import type { Built, FileOptions, Quality } from './geometry/build';
 import type { Request, Response } from './geometry/worker';
@@ -20,12 +20,17 @@ export const useBuilt = create<State>(() => ({ plate: null, design: null, qualit
 
 const worker = new Worker(new URL('./geometry/worker.ts', import.meta.url), { type: 'module' });
 const post = (m: Request, transfer: Transferable[] = []) => worker.postMessage(m, transfer);
-type Answer = Exclude<Response, { type: 'failed' }>;
+type Answer = Exclude<Response, { type: 'failed' | 'badfont' }>;
 const waiting = new Map<number, { ok: (r: Answer) => void; no: (e: Error) => void }>();
 let nextId = 1;
 
 worker.onmessage = (ev: MessageEvent<Response>) => {
   const m = ev.data;
+  if (m.type === 'badfont') {
+    sent.delete(`font:${m.id}`); // so it is tried again next time
+    useForge.getState().say(`The font ${findFont(m.id)?.name ?? ''} could not be read, so another one is standing in.`, true);
+    return;
+  }
   const w = waiting.get(m.id);
   waiting.delete(m.id);
   if (!w) return;
@@ -63,6 +68,7 @@ const withFonts = (d: Design): Design => (d.lines.every((l) => findFont(l.font))
 async function ask<T extends Answer['type']>(design: Design, m: (id: number, d: Design) => Request) {
   const d = withFonts(design);
   await Promise.all([...artsIn(d).map(sendArt), ...fontsIn(d).map(sendFont)]);
+  if (fontsIn(d).some((f) => !sent.has(`font:${f}`))) await sendFont(FONTS[0].id); // it could not be fetched
   const id = nextId++;
   return new Promise<Extract<Response, { type: T }>>((ok, no) => {
     waiting.set(id, { ok: ok as (r: Answer) => void, no });

@@ -77,6 +77,8 @@ export class PlateSurface {
   readonly map: RimMap;
   /** The height at which distances along the plate are true: its middle. */
   readonly mid: number;
+  /** How far the plate is slid along the edge. */
+  shift: number;
   constructor(
     readonly design: Pick<Design, 'base' | 'plate'>,
     readonly y0: number,
@@ -85,11 +87,12 @@ export class PlateSurface {
     const { base, plate } = design;
     this.map = createBaseMap(base, plate.angle, plate.height);
     this.mid = (y0 + y1) / 2;
+    this.shift = plate.shift;
   }
   /** World position of plate point (x, y), w above the base's surface. */
   at(x: number, y: number, w: number): Vec3 {
     const { map, mid } = this;
-    const [X, Y] = map.bend(x + this.design.plate.shift, y, mid);
+    const [X, Y] = map.bend(x + this.shift, y, mid);
     return map.toWorld(X, Y, w);
   }
   frame(x: number, y: number): PlateFrame {
@@ -110,6 +113,6 @@ export class PlateSurface {
     const { map, mid } = this;
     const [X, Y, w] = map.toFlat(P);
     const [u, v] = map.unbend(X, Y, mid);
-    return [u - this.design.plate.shift, v, w];
+    return [u - this.shift, v, w];
   }
 }

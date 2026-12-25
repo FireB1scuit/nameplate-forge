@@ -167,11 +167,22 @@ export function App() {
     setView(v);
     viewer.current?.look(v);
   };
+  const reset = () => {
+    const st = useForge.getState();
+    st.load(firstDesign());
+    st.setSide('both');
+    useForge.setState({ painted: true, showBase: true });
+    look('angle');
+    st.say('Back to the starting plate. Undo brings yours back.');
+  };
   const info = plate?.info;
   return (
     <div className="app">
       <header className="top">
-        <h1>Nameplate Forge</h1>
+        <div className="start">
+          <button onClick={reset} aria-label="Reset" title="Start again from the plate the app opens with"><svg viewBox="0 0 20 20" aria-hidden><path d="M4.500 6.500A7 7 0 1 1 3 11M4 2.500v4.500h4.500" /></svg><span>Reset</span></button>
+          <h1>Nameplate Forge</h1>
+        </div>
         <label className="strip"><span>Name on the plate</span>
           <input value={first?.text ?? ''} maxLength={80} placeholder="Type a name" spellCheck={false}
             style={{ fontFamily: `"${cssFamily(first?.font ?? '')}", "NF routed"`, fontWeight: cssWeight(first?.font ?? ''), textTransform: first?.caps ? 'uppercase' : 'none' }}

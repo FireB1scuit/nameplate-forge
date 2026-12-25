@@ -43,7 +43,11 @@ button { cursor: pointer; }
   color: #f1f5f2;
   height: 64px;
 }
-.top h1 { font: 400 25px/1 var(--label); padding-left: 18px; letter-spacing: 0.01em; }
+.start { display: flex; align-items: center; gap: 16px; padding-left: 12px; }
+.start button { display: flex; align-items: center; gap: 7px; min-height: 38px; padding: 6px 12px 6px 9px; font-family: var(--label); font-size: 16px; color: inherit; background: var(--mat); border: 1px solid transparent; border-radius: 2px; }
+.start button:hover { background: #266056; }
+.start svg { width: 19px; fill: none; stroke: currentColor; stroke-width: 1.800; stroke-linecap: round; stroke-linejoin: round; }
+.top h1 { font: 400 25px/1 var(--label); letter-spacing: 0.01em; white-space: nowrap; }
 .strip { display: block; min-width: 0; justify-self: center; width: min(100%, 560px); }
 .strip span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 .strip input {
@@ -373,13 +377,17 @@ input[type='range']:focus-visible { outline-offset: 2px; }
 /* ---- narrower windows ---- */
 @media (max-width: 1180px) {
   .app { grid-template-columns: 88px 344px minmax(0, 1fr); }
-  .top { grid-template-columns: 250px minmax(0, 1fr) auto; }
+  .top { grid-template-columns: auto minmax(0, 1fr) auto; gap: 16px; }
+  .top h1 { font-size: 21px; }
   .views button, .painter > button { padding: 4px 8px; font-size: 14px; }
 }
 /* phones and upright tablets: the plate on top, tabs under it, then the panel */
 @media (max-width: 820px) {
   .app { grid: auto minmax(200px, 38dvh) auto minmax(0, 1fr) / minmax(0, 1fr); grid-template-areas: 'top' 'stage' 'rail' 'panel'; }
-  .top { grid-template-columns: minmax(0, 1fr) auto; height: 56px; }
+  .top { grid-template-columns: auto minmax(0, 1fr) auto; gap: 0; height: 56px; }
+  .start { padding-left: 8px; }
+  .start button { padding: 6px 9px; }
+  .start span { display: none; }
   .top h1 { display: none; }
   .strip { padding-left: 10px; }
   .strip input { font-size: 19px; height: 40px; }

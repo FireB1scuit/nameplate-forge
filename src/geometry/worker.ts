@@ -15,7 +15,8 @@ export type Request =
 export type Response =
   | { type: 'built'; id: number; plate: Built; quality: Quality; ms: number }
   | { type: 'file'; id: number; parts: FilePart[]; normal: Vec3; volume: number }
-  | { type: 'failed'; id: number; message: string };
+  | { type: 'failed'; id: number; message: string }
+  | { type: 'badfont'; id: string };
 
 const ready: Promise<ManifoldToplevel> = Module({ locateFile: () => wasmUrl }).then((m) => {
   m.setup();
@@ -23,7 +24,8 @@ const ready: Promise<ManifoldToplevel> = Module({ locateFile: () => wasmUrl }).t
 });
 const fields = new Map<string, ArtField>();
 const fonts = new Map<string, LoadedFont>();
-const assets: Assets = { font: (id) => fonts.get(id), field: (a: Art) => fields.get(artKey(a)) };
+// a font that could not be read must never cost someone their name, so any other one stands in
+const assets: Assets = { font: (id) => fonts.get(id) ?? fonts.values().next().value, field: (a: Art) => fields.get(artKey(a)) };
 const send = (m: Response, transfer: Transferable[] = []) => self.postMessage(m, { transfer });
 
 self.onmessage = async (ev: MessageEvent<Request>) => {
@@ -36,7 +38,7 @@ self.onmessage = async (ev: MessageEvent<Request>) => {
     try {
       fonts.set(msg.id, parseFont(msg.id, msg.bytes, msg.variation));
     } catch {
-      /* the page already checked it could be read; a build without it says which letters are missing */
+      send({ type: 'badfont', id: msg.id });
     }
     return;
   }

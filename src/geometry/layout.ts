@@ -13,6 +13,8 @@ export interface PlacedLine {
   glyphs: { char: string; contours: Vec2[][] }[];
   box: [number, number, number, number];
   size: number;
+  /** how far it was really moved from its own place */
+  moved: Vec2;
 }
 export interface PlacedSymbol {
   layer: SymbolLayer;
@@ -20,6 +22,8 @@ export interface PlacedSymbol {
   y: number;
   flip: boolean;
   rotation: number;
+  /** how far it was really moved from its own place */
+  moved: Vec2;
   /** -1 left copy, 1 right copy, 0 free */
   side: -1 | 0 | 1;
 }
@@ -52,8 +56,10 @@ export interface PlanInfo {
   roomy: number;
   degrees: number;
   area: Plan['area'];
-  lines: { id: string; box: PlacedLine['box']; size: number }[];
-  symbols: { id: string; x: number; y: number; rotation: number; side: -1 | 0 | 1; w: number; h: number }[];
+  /** how far it is really slid along the edge */
+  shift: number;
+  lines: { id: string; box: PlacedLine['box']; size: number; moved: Vec2 }[];
+  symbols: { id: string; x: number; y: number; moved: Vec2; rotation: number; side: -1 | 0 | 1; w: number; h: number }[];
 }
 
 const rimDepth = (r: Rim) => (r.profile === 'none' ? 0 : r.width + (r.edge === 'straight' ? 0 : r.edgeDepth)) + bite(r);
@@ -77,8 +83,10 @@ export function halfSize(l: SymbolLayer, f: ArtField | undefined): Vec2 {
   return [Math.max(w * c + h * s, b), Math.max(w * s + h * c, b)];
 }
 
-/** The smallest letters the app will shrink to by itself, mm. */
-const LEAST = 0.9;
+/** Moves something by the amount asked for, but never past the plate's edges, so it can't be lost.
+ * Anything already past them on its own account may stay there. */
+const clamp = (v: number, lo: number, hi: number) => Math.max(Math.min(lo, hi), Math.min(Math.max(lo, hi), v));
+const nudge = (at: number, by: number, lo: number, hi: number) => Math.max(Math.min(lo, hi, at), Math.min(Math.max(lo, hi, at), at + by));
 
 export function planPlate(d: Design, fonts: (id: string) => LoadedFont | undefined, fields: (l: SymbolLayer) => ArtField | undefined): Plan {
   const { plate } = d;
@@ -94,6 +102,7 @@ export function planPlate(d: Design, fonts: (id: string) => LoadedFont | undefin
 
   // ---- letters at full size, each measured by its ink rather than its spacing
   const tidy = (l: Line) => (l.caps ? l.text.toUpperCase() : l.text).trim();
+  for (const l of d.lines) if (tidy(l) && !fonts(l.font)) warnings.push({ code: 'glyphs', text: `The font for “${l.text}” could not be loaded, so it is missing from the plate. Pick another under Fonts.` });
   const raw = d.lines
     .map((line, index) => ({ line, index, text: tidy(line), font: fonts(line.font) }))
     .filter((x) => x.text && x.font)
@@ -154,10 +163,14 @@ export function planPlate(d: Design, fonts: (id: string) => LoadedFont | undefin
   const roomW = Math.max(0.5, W - resL - resR);
   if (plate.shrink) k = Math.min(k, roomW / Math.max(textW, 0.01));
   if (raw.length) {
-    const small = Math.max(...raw.map((x) => x.line.size)) * k;
-    k = Math.min(1, Math.max(k, k * (small < LEAST ? LEAST / small : 1)));
     if (textW * k > roomW + 0.01) warnings.push({ code: 'long', text: 'The name is too long for this plate. Shorten it, or make the plate wider.' });
     if (textH * k > roomH + 0.01) warnings.push({ code: 'tall', text: 'The letters are taller than the space between the rims. Make the plate taller or the letters smaller.' });
+  }
+
+  // on a flat side there is only so far to slide before the plate hangs off the corner
+  if (map.kind === 'plane') {
+    const slack = Math.max(0, (longest - W) / 2);
+    surf.shift = Math.max(-slack, Math.min(slack, plate.shift));
   }
 
   // ---- place the lines, stacked in the middle of what is left
@@ -167,8 +180,10 @@ export function planPlate(d: Design, fonts: (id: string) => LoadedFont | undefin
   const lines = raw.map((r): PlacedLine => {
     const w = r.w * k;
     const slack = Math.max(0, (area[2] - area[0] - w) / 2);
-    const cx = midX + (r.line.align === 'left' ? -slack : r.line.align === 'right' ? slack : 0) + r.line.x;
-    const top = y + r.line.y;
+    const cx0 = midX + (r.line.align === 'left' ? -slack : r.line.align === 'right' ? slack : 0);
+    const cx = clamp(cx0 + r.line.x, w / 2 - W / 2, W / 2 - w / 2);
+    const top = nudge(y, r.line.y, y0 + pinch + r.h * k, y1 - pinch + crown(d.top));
+    const moved: Vec2 = [cx - cx0, top - y];
     y -= r.h * k + plate.leading + (d.rule === 'between' ? 0.35 : 0);
     const dx = cx - ((r.box[0] + r.box[2]) / 2) * k;
     const dy = top - r.box[3] * k;
@@ -176,7 +191,7 @@ export function planPlate(d: Design, fonts: (id: string) => LoadedFont | undefin
     const size = r.line.size * k;
     if (size < 1.2) warnings.push({ code: 'small', text: `“${r.line.text}” is only ${size.toFixed(1)} mm tall. It will be hard to read once printed.` });
     return {
-      line: r.line, index: r.index, size,
+      line: r.line, index: r.index, size, moved,
       glyphs: r.glyphs.map((g) => ({ char: g.char, contours: g.contours.map((c) => c.map(put)) })),
       box: [cx - w / 2, top - r.h * k, cx + w / 2, top],
     };
@@ -189,8 +204,10 @@ export function planPlate(d: Design, fonts: (id: string) => LoadedFont | undefin
     const hw = halves.get(layer.id)![0];
     const at = (side: -1 | 0 | 1): PlacedSymbol => {
       const other = side === 1 && layer.hold === 'both' && layer.mirror;
-      const x = side === 0 ? layer.x : side * (W / 2 - inner[side < 0 ? 'left' : 'right'] - HUG - hw - layer.x);
-      return { layer, x, y: midY + layer.y, flip: other ? !layer.flip : layer.flip, rotation: other ? -layer.rotation : layer.rotation, side };
+      const home = side === 0 ? 0 : side * (W / 2 - inner[side < 0 ? 'left' : 'right'] - HUG - hw);
+      const x = clamp(home + (side === 0 ? layer.x : -side * layer.x), -W / 2, W / 2);
+      const y = nudge(midY, layer.y, y0, y1 + crown(d.top));
+      return { layer, x, y, moved: [side === 0 ? x : side * (home - x), y - midY], flip: other ? !layer.flip : layer.flip, rotation: other ? -layer.rotation : layer.rotation, side };
     };
     if (layer.hold === 'middle') return [at(0)];
     if (layer.hold === 'left') return [at(-1)];
@@ -205,12 +222,13 @@ export function planInfo(p: Plan, fields: (l: SymbolLayer) => ArtField | undefin
   return {
     W: p.W, y0: p.y0, y1: p.y1, k: p.k, roomy: p.roomy, area: p.area,
     degrees: p.surf.map.kind === 'plane' ? 0 : p.surf.map.arcToDeg(p.W, p.surf.mid),
-    lines: p.lines.map((l) => ({ id: l.line.id, box: l.box, size: l.size })),
+    shift: p.surf.shift,
+    lines: p.lines.map((l) => ({ id: l.line.id, box: l.box, size: l.size, moved: l.moved })),
     symbols: p.symbols.map((s) => {
       const f = fields(s.layer);
       const mm = s.layer.size / ART_PX;
       return {
-        id: s.layer.id, x: s.x, y: s.y, rotation: s.rotation, side: s.side,
+        id: s.layer.id, x: s.x, y: s.y, moved: s.moved, rotation: s.rotation, side: s.side,
         w: (f ? f.halfW * mm : s.layer.size / 2) * s.layer.stretch, h: f ? f.halfH * mm : s.layer.size / 2,
       };
     }),

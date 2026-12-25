@@ -227,7 +227,8 @@ export function createFaceMap(dims: FaceDims, α = 0): RimMap {
     // 90° of the base = one whole face
     arcForDeg: (deg, v) => (deg / 90) * 2 * halfW(v),
     arcToDeg: (arc, v) => (arc / (2 * halfW(v))) * 90,
-    maxArc: (v) => Math.max(1, 2 * halfW(v) - 0.6),
+    // above the base there is no side left to narrow
+    maxArc: (v) => Math.max(1, 2 * halfW(Math.min(v, s)) - 0.6),
     unbend: (X, Y) => [X, Y],
     bend: (u, v) => [u, v],
     frameAt: (arc, v): Frame2 => ({ x: arc, y: v, rot: 0 }),

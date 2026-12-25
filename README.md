@@ -20,7 +20,7 @@ The tabs go in the order you would build a plate:
 | **Materials** | A paint preview: colours, finishes, wash and edge highlights. |
 | **Save and print** | A print check, STL or 3MF, saved plates, share links and design files. |
 
-On the stage you can drag symbols and lines, click any part to open its tab, and watch the whole plate unrolled in the strip below the base.
+On the stage, click any part to open its tab. Lines of lettering can be dragged while the Name tab is open and symbols while Decorations is; anywhere else a drag turns the view. When a plate wraps out of sight, the whole of it is shown unrolled below the base. Reset, top left, starts again from the opening plate, and Undo takes that back.
 
 **Base sizes are typical values, not measurements.** For a snug fit, measure your base and type the numbers in under Base.
 

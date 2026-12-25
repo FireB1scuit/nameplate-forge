@@ -104,3 +104,16 @@ test('downloads, share link and saved draft', async ({ page, context }) => {
   await other.waitForSelector('.canvas[data-ready]');
   expect((await design(other)).lines[0].text).toBe('Dante');
 });
+
+test('Reset starts again, and Undo brings the plate back', async ({ page }) => {
+  await page.getByLabel('Name on the plate').fill('Dante');
+  await tab(page, 'Texture');
+  await page.locator('.panel').getByRole('radio', { name: 'Scales', exact: true }).click();
+  const mine = await design(page);
+  await page.getByRole('button', { name: 'Reset', exact: true }).click();
+  await expect(page.getByLabel('Name on the plate')).toHaveValue('Watch Captain Artemis');
+  await settled(page);
+  expect(await page.evaluate(() => window.forge.built.getState().plate.info.lines.length)).toBe(1);
+  await page.getByRole('button', { name: 'Undo', exact: true }).click();
+  expect(await design(page)).toEqual(mine);
+});

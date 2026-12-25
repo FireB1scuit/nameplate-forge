@@ -429,7 +429,9 @@ export function reviveDesign(raw: unknown): Design {
   for (const k of ['wash', 'edge'] as const) if (typeof p[k] === 'number') paint[k] = Math.min(1, Math.max(0, p[k]));
   const lines = r.lines.slice(0, 6).map((l) => {
     const x = fill(newLine(''), l);
-    return { ...x, id: newId(), text: x.text.slice(0, 80), size: Math.min(30, Math.max(0.5, x.size)) };
+    // plates saved before names were kept on the plate may have lost theirs over the edge
+    const lost = Math.abs(x.y) >= plate.height;
+    return { ...x, ...(lost ? { x: 0, y: 0 } : {}), id: newId(), text: x.text.slice(0, 80), size: Math.min(30, Math.max(0.5, x.size)) };
   });
   return {
     version: 4,
