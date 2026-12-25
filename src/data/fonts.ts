@@ -1,138 +1,77 @@
-/**
- * Font registry (plan.md §7). Bundled fonts are SIL OFL 1.1; the licence text for each ships
- * next to the font file in public/fonts/<file>-OFL.txt.
- *
- * Uploaded fonts (plan.md §3.2) are registered at runtime with an id starting `user:`. They are
- * parsed locally, never uploaded, and can't travel in share links (the link falls back to the
- * default font).
- */
-
+/** Lettering. Bundled fonts carry open licences, kept beside each file in public/fonts. */
 export interface FontEntry {
   id: string;
-  /** display name */
   name: string;
-  /** short descriptive hint shown in the picker */
-  hint: string;
-  /** file name in public/fonts (bundled fonts only) */
+  group: FontGroup;
   file: string;
-  /** CSS font-family registered via @font-face for previews */
-  cssFamily: string;
-  /** variable-font axis settings to use for geometry (e.g. bold weight) */
+  /** variable-font settings to use */
   variation?: Record<string, number>;
-  /** CSS font-weight matching `variation` for previews */
-  cssWeight: number;
-  licence: string;
-  source: string;
-  /** true for fonts the user uploaded in this session */
   user?: boolean;
 }
+export type FontGroup = 'Imperial' | 'Gothic' | 'Machine' | 'Stencil' | 'Savage' | 'Storybook' | 'Plain';
+
+const f = (id: string, name: string, group: FontGroup, file: string, wght?: number): FontEntry => ({
+  id,
+  name,
+  group,
+  file,
+  ...(wght ? { variation: { wght } } : {}),
+});
 
 export const FONTS: FontEntry[] = [
-  {
-    id: 'cinzel',
-    name: 'Cinzel',
-    hint: 'Classical capitals',
-    file: 'Cinzel.ttf',
-    cssFamily: 'NF Cinzel',
-    variation: { wght: 700 },
-    cssWeight: 700,
-    licence: 'Cinzel-OFL.txt',
-    source: 'https://github.com/NDISCOVER/Cinzel',
-  },
-  {
-    id: 'unifrakturcook',
-    name: 'UnifrakturCook',
-    hint: 'Blackletter',
-    file: 'UnifrakturCook.ttf',
-    cssFamily: 'NF UnifrakturCook',
-    cssWeight: 700,
-    licence: 'UnifrakturCook-OFL.txt',
-    source: 'https://github.com/google/fonts/tree/main/ofl/unifrakturcook',
-  },
-  {
-    id: 'pirataone',
-    name: 'Pirata One',
-    hint: 'Gothic display',
-    file: 'PirataOne.ttf',
-    cssFamily: 'NF Pirata One',
-    cssWeight: 400,
-    licence: 'PirataOne-OFL.txt',
-    source: 'https://github.com/google/fonts/tree/main/ofl/pirataone',
-  },
-  {
-    id: 'orbitron',
-    name: 'Orbitron',
-    hint: 'Tech',
-    file: 'Orbitron.ttf',
-    cssFamily: 'NF Orbitron',
-    variation: { wght: 700 },
-    cssWeight: 700,
-    licence: 'Orbitron-OFL.txt',
-    source: 'https://github.com/theleagueof/orbitron',
-  },
-  {
-    id: 'imfell',
-    name: 'IM Fell SC',
-    hint: 'Old print',
-    file: 'IMFellEnglishSC.ttf',
-    cssFamily: 'NF IM Fell',
-    cssWeight: 400,
-    licence: 'IMFellEnglishSC-OFL.txt',
-    source: 'https://github.com/google/fonts/tree/main/ofl/imfellenglishsc',
-  },
-  {
-    id: 'newrocker',
-    name: 'New Rocker',
-    hint: 'Barbed',
-    file: 'NewRocker.ttf',
-    cssFamily: 'NF New Rocker',
-    cssWeight: 400,
-    licence: 'NewRocker-OFL.txt',
-    source: 'https://github.com/google/fonts/tree/main/ofl/newrocker',
-  },
-  {
-    id: 'metamorphous',
-    name: 'Metamorphous',
-    hint: 'Uncial',
-    file: 'Metamorphous.ttf',
-    cssFamily: 'NF Metamorphous',
-    cssWeight: 400,
-    licence: 'Metamorphous-OFL.txt',
-    source: 'https://github.com/google/fonts/tree/main/ofl/metamorphous',
-  },
+  f('cinzel', 'Cinzel', 'Imperial', 'Cinzel.ttf', 700),
+  f('cinzeldeco', 'Cinzel Decorative', 'Imperial', 'CinzelDecorative.ttf'),
+  f('marcellus', 'Marcellus', 'Imperial', 'MarcellusSC.ttf'),
+  f('federant', 'Federant', 'Imperial', 'Federant.ttf'),
+  f('imfell', 'IM Fell', 'Imperial', 'IMFellEnglishSC.ttf'),
+  f('unifrakturcook', 'Fraktur Cook', 'Gothic', 'UnifrakturCook.ttf'),
+  f('unifrakturmaguntia', 'Fraktur Maguntia', 'Gothic', 'UnifrakturMaguntia.ttf'),
+  f('grenze', 'Grenze Gotisch', 'Gothic', 'GrenzeGotisch.ttf', 700),
+  f('pirataone', 'Pirata One', 'Gothic', 'PirataOne.ttf'),
+  f('germania', 'Germania One', 'Gothic', 'GermaniaOne.ttf'),
+  f('metamorphous', 'Metamorphous', 'Gothic', 'Metamorphous.ttf'),
+  f('newrocker', 'New Rocker', 'Gothic', 'NewRocker.ttf'),
+  f('orbitron', 'Orbitron', 'Machine', 'Orbitron.ttf', 700),
+  f('oxanium', 'Oxanium', 'Machine', 'Oxanium.ttf', 700),
+  f('audiowide', 'Audiowide', 'Machine', 'Audiowide.ttf'),
+  f('michroma', 'Michroma', 'Machine', 'Michroma.ttf'),
+  f('aldrich', 'Aldrich', 'Machine', 'Aldrich.ttf'),
+  f('zendots', 'Zen Dots', 'Machine', 'ZenDots.ttf'),
+  f('novasquare', 'Nova Square', 'Machine', 'NovaSquare.ttf'),
+  f('iceland', 'Iceland', 'Machine', 'Iceland.ttf'),
+  f('aurebesh', 'Aurebesh', 'Machine', 'AurebeshOmaTres.otf'),
+  f('blackops', 'Black Ops One', 'Stencil', 'BlackOpsOne.ttf'),
+  f('sairastencil', 'Saira Stencil', 'Stencil', 'SairaStencilOne.ttf'),
+  f('stardos', 'Stardos Stencil', 'Stencil', 'StardosStencil.ttf'),
+  f('metalmania', 'Metal Mania', 'Savage', 'MetalMania.ttf'),
+  f('guerrilla', 'Protest Guerrilla', 'Savage', 'ProtestGuerrilla.ttf'),
+  f('caesar', 'Caesar Dressing', 'Savage', 'CaesarDressing.ttf'),
+  f('eater', 'Eater', 'Savage', 'Eater.ttf'),
+  f('nosifer', 'Nosifer', 'Savage', 'Nosifer.ttf'),
+  f('uncial', 'Uncial Antiqua', 'Storybook', 'UncialAntiqua.ttf'),
+  f('medieval', 'MedievalSharp', 'Storybook', 'MedievalSharp.ttf'),
+  f('almendra', 'Almendra', 'Storybook', 'AlmendraSC.ttf'),
+  f('rye', 'Rye', 'Storybook', 'Rye.ttf'),
+  f('routed', 'Routed Gothic', 'Plain', 'RoutedGothic.ttf'),
+  f('barlow', 'Barlow Condensed', 'Plain', 'BarlowCondensed.ttf'),
+  f('newscycle', 'News Cycle', 'Plain', 'NewsCycle.ttf'),
+  f('anton', 'Anton', 'Plain', 'Anton.ttf'),
+  f('bungee', 'Bungee', 'Plain', 'Bungee.ttf'),
 ];
+export const FONT_GROUPS = [...new Set(FONTS.map((x) => x.group))];
+export const DEFAULT_FONT = 'cinzel';
 
-export type FontId = string;
-export const DEFAULT_FONT_ID = 'cinzel';
-export const USER_PREFIX = 'user:';
-
-/** Fonts uploaded in this session (main thread only). */
-const userFonts = new Map<string, FontEntry>();
-
-export function registerUserFont(id: string, name: string, cssFamily: string): FontEntry {
-  const entry: FontEntry = {
-    id,
-    name,
-    hint: 'Your upload',
-    file: '',
-    cssFamily,
-    cssWeight: 400,
-    licence: '',
-    source: '',
-    user: true,
-  };
-  userFonts.set(id, entry);
-  return entry;
-}
-
-export function userFontList(): FontEntry[] {
-  return [...userFonts.values()];
-}
-
-export function findFont(id: string): FontEntry | undefined {
-  return FONTS.find((f) => f.id === id) ?? userFonts.get(id);
-}
-
-export function isUserAsset(id: string): boolean {
-  return id.startsWith(USER_PREFIX);
-}
+/** Fonts someone has added in this browser tab. */
+const own = new Map<string, FontEntry>();
+export const addFont = (id: string, name: string) => {
+  const e: FontEntry = { id, name, group: 'Plain', file: '', user: true };
+  own.set(id, e);
+  return e;
+};
+export const ownFonts = () => [...own.values()];
+export const findFont = (id: string) => FONTS.find((x) => x.id === id) ?? own.get(id);
+/** The font a design asks for, or the default when an uploaded one is no longer here. */
+export const fontFor = (id: string) => findFont(id) ?? FONTS[0];
+/** CSS family each font is registered under, for buttons. */
+export const cssFamily = (id: string) => `NF ${fontFor(id).id}`;
+export const cssWeight = (id: string) => (fontFor(id).variation ? 700 : 400);

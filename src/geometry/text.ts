@@ -1,15 +1,14 @@
 /**
- * Fonts -> flat outlines (plan.md §5.5).
+ * Fonts -> flat outlines.
  *
  * - opentype.js parses the TTF; variable fonts are instanced via font.variation.getTransform.
  * - Letter height = cap height. We measure the 'H' glyph because some fonts ship a wrong
  *   OS/2 sCapHeight (UnifrakturCook reports 485/2048). Fallbacks: sCapHeight, then 0.7 em.
  * - Curves are flattened adaptively to a chord tolerance in mm at the final scale.
- * - Glyphs are laid out along an arc in the unrolled rim: each glyph is rigidly rotated and
- *   translated so it is tangent to the baseline circle (never stretched).
+ * - Lines are laid out straight; the plate as a whole is then wrapped onto the base.
  */
 import opentype, { type Font, type Glyph, type PathCommand } from 'opentype.js';
-import type { RimMap, Vec2 } from './conemap';
+import type { Vec2 } from './conemap';
 
 /** Minimal typing for the opentype.js 2.x variation API (not in @types/opentype.js 1.3). */
 interface VariationManager {
@@ -189,78 +188,26 @@ export function measureLine(lf: LoadedFont, text: string): LineMetrics {
   return { chars: chars.length, glyphs, advances, advanceUnits: total, missing };
 }
 
-/** Width in mm of a line at the given cap height and letter spacing. */
-export function lineWidth(lf: LoadedFont, m: LineMetrics, size: number, spacing: number): number {
-  if (m.glyphs.length === 0) return 0;
-  return (m.advanceUnits * size) / lf.capHeight + spacing * (m.glyphs.length - 1);
-}
-
-/** Cap height (mm) that makes the line exactly `width` mm wide. */
-export function sizeForWidth(
-  lf: LoadedFont,
-  m: LineMetrics,
-  width: number,
-  spacing: number,
-): number {
-  if (m.advanceUnits <= 0) return Infinity;
-  return ((width - spacing * (m.glyphs.length - 1)) * lf.capHeight) / m.advanceUnits;
-}
-
-/**
- * Lay a line out along the baseline circle at slant height `vBaseline`, centred on arc `offset`
- * (0 = plate centre). Returns flat-space contours grouped per glyph (overlapping contours are fine
- * with NonZero fill).
- */
-export function layoutGlyphsOnArc(
+/** Outlines of each glyph in a line, in mm, with the baseline at y = 0 and the pen starting at x = 0. */
+export function lineGlyphs(
   lf: LoadedFont,
   m: LineMetrics,
   size: number,
   spacing: number,
-  map: RimMap,
-  vBaseline: number,
-  tol = 0.01,
-  offset = 0,
+  tol = 0.008,
 ): Array<{ index: number; contours: Vec2[][] }> {
-  const scale = size / lf.capHeight; // font units -> mm
-  const width = lineWidth(lf, m, size, spacing);
+  const scale = size / lf.capHeight;
   const out: Array<{ index: number; contours: Vec2[][] }> = [];
-  let pen = offset - width / 2;
+  let pen = 0;
   for (let i = 0; i < m.glyphs.length; i++) {
     const shape = glyphShape(lf, m.glyphs[i]);
-    const adv = shape.advance * scale;
     if (shape.commands.length > 0) {
-      const centre = pen + adv / 2;
-      const f = map.frameAt(centre, vBaseline);
-      const c = Math.cos(f.rot);
-      const s = Math.sin(f.rot);
-      const contours: Vec2[][] = [];
-      for (const poly of flattenCommands(shape.commands, scale, tol)) {
-        contours.push(
-          poly.map(([gx, gy]): Vec2 => {
-            const px = gx - adv / 2; // glyph-local, origin at the advance centre on the baseline
-            return [f.x + px * c - gy * s, f.y + px * s + gy * c];
-          }),
-        );
-      }
+      const contours = flattenCommands(shape.commands, scale, tol).map((poly) =>
+        poly.map(([x, y]): Vec2 => [x + pen, y]),
+      );
       if (contours.length) out.push({ index: i, contours });
     }
     pen += m.advances[i] * scale + spacing;
   }
   return out;
-}
-
-/** All glyph contours of a line, flattened into one list. */
-export function layoutLineOnArc(
-  lf: LoadedFont,
-  m: LineMetrics,
-  size: number,
-  spacing: number,
-  map: RimMap,
-  vBaseline: number,
-  tol = 0.01,
-  offset = 0,
-): Vec2[][] {
-  return layoutGlyphsOnArc(lf, m, size, spacing, map, vBaseline, tol, offset).flatMap(
-    (g) => g.contours,
-  );
 }

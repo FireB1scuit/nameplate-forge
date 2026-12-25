@@ -1,100 +1,60 @@
 /**
- * Base presets (plan.md §6).
- *
- * TODO(measure): top sizes and heights are NOT caliper-measured yet. They use the placeholder rule
- * from plan.md §6: top = bottom − 3.4 mm (per axis), height = 4.0 mm (≤ 60 mm) / 5.0 mm (> 60 mm).
- * Users can correct any preset with Custom; the UI says these are estimates.
+ * Bases a nameplate can sit on. Every number can be changed in the app; the presets only fill in
+ * common sizes. Slope and height are typical values, not caliper measurements.
  */
+export type BaseShape = 'round' | 'oval' | 'square' | 'rect' | 'polygon' | 'flat';
 
-export type BaseShape = 'round' | 'oval' | 'square' | 'rect';
+export interface Base {
+  shape: BaseShape;
+  /** width and depth at the table, mm (round, square and polygon use the first; polygon = across flats) */
+  size: [number, number];
+  /** how much narrower the top is than the bottom, mm; 0 = straight sides */
+  inset: number;
+  height: number;
+  /** number of sides, for polygons */
+  sides: number;
+}
 
 export interface BasePreset {
-  id: string;
-  shape: BaseShape;
   label: string;
-  /** bottom size [x, y] (mm); round: x == y */
-  bottom: [number, number];
-  /** top size [x, y] (mm) — PLACEHOLDER until measured */
-  top: [number, number];
-  /** rim height (mm) — PLACEHOLDER until measured */
-  height: number;
-  /** true while the dimensions come from the placeholder rule */
-  unmeasured: boolean;
+  size: [number, number];
+  note?: string;
 }
 
-const INSET = 3.4;
+export const INSET = 3.4;
+const round = (...d: (number | [number, string])[]): BasePreset[] =>
+  d.map((x) => {
+    const [n, note] = typeof x === 'number' ? [x, undefined] : x;
+    return { label: String(n), size: [n, n], note };
+  });
+const pair = (...d: [number, number][]): BasePreset[] =>
+  d.map((size) => ({ label: `${size[0]} × ${size[1]}`, size }));
 
-/** Placeholder rule from plan.md §6 (largest side decides the height). */
-export function placeholderDims(bottom: [number, number]): {
-  top: [number, number];
-  height: number;
-} {
-  return {
-    top: [round2(bottom[0] - INSET), round2(bottom[1] - INSET)],
-    height: Math.max(bottom[0], bottom[1]) <= 60 ? 4.0 : 5.0,
-  };
-}
+export const BASES: Record<BaseShape, BasePreset[]> = {
+  round: round(25, [27, 'Legion'], 28.5, 30, 32, 35, 40, 50, 60, 65, 70, 80, 90, 100, 130, 160),
+  oval: pair([60, 35], [75, 42], [90, 52], [105, 70], [120, 92], [150, 95], [170, 105]),
+  square: round(20, 25, 30, 40, 50, 60, 100),
+  rect: pair([50, 25], [60, 30], [75, 50], [100, 50], [100, 60], [150, 100]),
+  polygon: round(25, 32, 38, 50, 75),
+  flat: [],
+};
 
-/** Typical MDF base thickness (mm), used when switching a preset to a flat MDF edge. */
-export const MDF_HEIGHT = 3.0;
-
-function round2(x: number): number {
-  return Math.round(x * 100) / 100;
-}
-
-function make(id: string, shape: BaseShape, x: number, y = x, label?: string): BasePreset {
-  const bottom: [number, number] = [x, y];
-  return {
-    id,
-    shape,
-    label: label ?? (x === y ? String(x) : `${x}×${y}`),
-    bottom,
-    ...placeholderDims(bottom),
-    unmeasured: true,
-  };
-}
-
-export const ROUND_PRESETS: BasePreset[] = [
-  make('r25', 'round', 25),
-  make('r28', 'round', 28.5),
-  make('r32', 'round', 32),
-  make('r40', 'round', 40),
-  make('r50', 'round', 50),
-  make('r60', 'round', 60),
-  make('r80', 'round', 80),
-  make('r90', 'round', 90),
-  make('r100', 'round', 100),
-  make('r130', 'round', 130),
-  make('r160', 'round', 160),
+export const SHAPES: [BaseShape, string][] = [
+  ['round', 'Round'],
+  ['oval', 'Oval'],
+  ['square', 'Square'],
+  ['rect', 'Rectangle'],
+  ['polygon', 'Hex and more'],
+  ['flat', 'No base'],
 ];
 
-export const OVAL_PRESETS: BasePreset[] = [
-  make('o60x35', 'oval', 60, 35),
-  make('o75x42', 'oval', 75, 42),
-  make('o90x52', 'oval', 90, 52),
-  make('o105x70', 'oval', 105, 70),
-  make('o120x92', 'oval', 120, 92),
-  make('o150x95', 'oval', 150, 95),
-  make('o170x105', 'oval', 170, 105),
-];
+/** Usual rim height for a base this big, mm. */
+export const usualHeight = (size: [number, number]) => (Math.max(...size) <= 65 ? 4 : 5);
 
-export const SQUARE_PRESETS: BasePreset[] = [
-  make('s20', 'square', 20),
-  make('s25', 'square', 25),
-  make('q25x50', 'rect', 50, 25, '25×50'),
-  make('q50x100', 'rect', 100, 50, '50×100'),
-];
-
-export const ALL_PRESETS: BasePreset[] = [...ROUND_PRESETS, ...OVAL_PRESETS, ...SQUARE_PRESETS];
-
-export const CUSTOM_PRESET_ID = 'custom';
-
-export function findPreset(id: string): BasePreset | undefined {
-  return ALL_PRESETS.find((p) => p.id === id);
-}
-
-export function presetsFor(shape: BaseShape): BasePreset[] {
-  if (shape === 'round') return ROUND_PRESETS;
-  if (shape === 'oval') return OVAL_PRESETS;
-  return SQUARE_PRESETS;
-}
+export const baseLabel = (b: Base) => {
+  const s = (n: number) => String(Math.round(n * 10) / 10);
+  if (b.shape === 'flat') return 'Flat plaque';
+  if (b.shape === 'oval' || b.shape === 'rect')
+    return `${s(b.size[0])} × ${s(b.size[1])} mm ${b.shape === 'oval' ? 'oval' : 'rectangle'}`;
+  return `${s(b.size[0])} mm ${b.shape === 'polygon' ? `${b.sides}-sided` : b.shape}`;
+};

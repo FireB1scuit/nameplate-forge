@@ -71,7 +71,7 @@ export interface RimMap {
 }
 
 /** Never let a plate wrap more than this much of a round rim. */
-export const MAX_WRAP_DEG = 330;
+export const MAX_WRAP_DEG = 350;
 
 /** Below this |Rb − Rt| (mm) the rim is treated as a vertical cylinder (MDF edge). */
 export const CYLINDER_EPS = 1e-3;

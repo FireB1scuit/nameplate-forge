@@ -1,257 +1,219 @@
-/**
- * Plate outline generators (plan.md §5.3, §3.4 layer 1).
- *
- * Outlines are generated in the straight plate frame (u along the rim, v up the slant) around a
- * "core" rectangle that holds the text. Shapes with decorative ends (pointed, scroll, leaf, ...)
- * extend past the core by `outlineExtension()`, so text never runs into a tapering end. The
- * polygon is densified and bent into flat space with RimMap.bend. Borders are made later with
- * CrossSection offsets in flat space, which is exact because the flat layout is an isometry.
- */
-import type { OutlineType } from '../data/themes';
-import type { RimMap, Vec2 } from './conemap';
+// The plate's silhouette, as four named edges: the top and bottom run left to right,
+// the ends run top to bottom and own whatever is cut from their corners.
+import { CENTRED, CORNERED, type Design, type End, type Rim } from '../design';
+import type { Vec2 } from './conemap';
+import { hash } from './patterns';
 
-export interface PlateRect {
-  /** half width of the core (text area + margins) along the rim, measured on the circle at refV */
-  halfU: number;
-  vBottom: number;
-  vTop: number;
-  /** slant height at which u is measured (normally the plate's middle) */
-  refV: number;
+export interface Outline {
+  top: Vec2[];
+  bottom: Vec2[];
+  left: Vec2[];
+  right: Vec2[];
 }
 
-/** How far the outline reaches past the core rectangle at each end (mm). */
-export function outlineExtension(type: OutlineType, height: number): number {
-  switch (type) {
-    case 'pointed':
-      return 0.55 * height;
-    case 'scroll':
-      return 0.5 * height;
-    case 'leaf':
-      return 1.0 * height;
-    case 'jagged':
-      return 0.3;
-    case 'plank':
-      return 0.3 * height;
-    case 'monument':
-      return 0.45 * height;
-    default:
-      return 0;
-  }
-}
-
-/** Deterministic pseudo-random in [0, 1) from an integer. */
-export function hash01(n: number): number {
-  let x = Math.imul(n ^ 0x9e3779b9, 0x85ebca6b);
-  x ^= x >>> 13;
-  x = Math.imul(x, 0xc2b2ae35);
-  x ^= x >>> 16;
-  return (x >>> 0) / 4294967296;
-}
-
-function arcPts(cu: number, cv: number, r: number, a0: number, a1: number, n: number): Vec2[] {
-  const out: Vec2[] = [];
-  for (let i = 0; i <= n; i++) {
+const arc = (cx: number, cy: number, r: number, a0: number, a1: number, n = 14): Vec2[] =>
+  Array.from({ length: n + 1 }, (_, i) => {
     const a = a0 + ((a1 - a0) * i) / n;
-    out.push([cu + r * Math.cos(a), cv + r * Math.sin(a)]);
+    return [cx + r * Math.cos(a), cy + r * Math.sin(a)];
+  });
+const Q = Math.PI / 2;
+
+/** How far a scroll's flat part is set in from its rolls. */
+export const pinchOf = (d: Pick<Design, 'left' | 'right'>, h: number) =>
+  d.left.shape === 'scroll' || d.right.shape === 'scroll' ? Math.min(0.4, h * 0.08) : 0;
+
+/** The most an end can be cut on a plate h tall. */
+export const cutLimit = (e: Pick<End, 'shape' | 'which'>, h: number) =>
+  e.shape === 'square' ? 0 : CORNERED.has(e.shape) ? (e.which === 'both' ? h / 2 : h) - 0.02 : h * 2;
+
+/** One corner cut c deep, from the long edge round to the end: x in from the end, y in from the long edge. */
+function corner(shape: End['shape'], c: number): Vec2[] {
+  switch (shape) {
+    case 'round':
+      return arc(c, c, c, -Q, -2 * Q);
+    case 'chamfer':
+      return [[c, 0], [0, c]];
+    case 'notch':
+      return [[c, 0], [c, c], [0, c]];
+    case 'scoop':
+      return arc(0, 0, c, 0, Q);
+    case 'shoulder':
+      return [[c, 0], [c, c / 2], [c / 2, c / 2], [c / 2, c], [0, c]];
+    default:
+      return [[0, 0]];
   }
-  return out;
 }
 
-/**
- * Outline polygon in the straight frame (u, v), counter-clockwise, not yet densified.
- * `cornerRadius` is used by 'rounded'.
- */
-export function outlinePolygon(type: OutlineType, r: PlateRect, cornerRadius = 0.6): Vec2[] {
-  const { halfU: c, vBottom: vB, vTop: vT } = r;
-  const h = vT - vB;
-  const vM = (vB + vT) / 2;
-  const e = outlineExtension(type, h);
-  const U = c + e;
-  const H = Math.PI / 2;
-
-  switch (type) {
-    case 'rect':
-      return [
-        [-U, vB],
-        [U, vB],
-        [U, vT],
-        [-U, vT],
-      ];
-    case 'rounded': {
-      const rr = Math.max(0, Math.min(cornerRadius, h / 2 - 0.05, U - 0.05));
-      if (rr < 0.02) return outlinePolygon('rect', r);
+/** An end from the top edge to the bottom one: x in from its furthest reach, y down from the top. */
+export function endPath(e: End, h: number, pinch = 0, seed = 0): Vec2[] {
+  const c = Math.max(0.02, Math.min(e.cut, cutLimit(e, h)));
+  if (e.shape === 'square') return [[0, 0], [0, h]];
+  if (CORNERED.has(e.shape)) {
+    const top = e.which === 'bottom' ? ([[0, 0]] as Vec2[]) : corner(e.shape, c);
+    const low = e.which === 'top' ? ([[0, 0]] as Vec2[]) : corner(e.shape, c);
+    return clean([...top, ...low.reverse().map(([x, y]): Vec2 => [x, h - y])]);
+  }
+  const at = (list: [number, number][]) => list.map(([x, y]): Vec2 => [x * c, y * h]);
+  switch (e.shape) {
+    case 'point': // slightly full flanks, like a spearhead
+      return Array.from({ length: 25 }, (_, i): Vec2 => {
+        const t = i / 24;
+        return [c * Math.pow(Math.abs(2 * t - 1), 1.25), t * h];
+      });
+    case 'swallow':
+      return at([[0, 0], [1, 0.5], [0, 1]]);
+    case 'slant':
+      return at(e.which === 'bottom' ? [[0, 0], [1, 1]] : [[1, 0], [0, 1]]);
+    case 'bracket': { // a brace: two quarter curves in, meeting at a small point
       const n = 10;
-      return [
-        ...arcPts(U - rr, vB + rr, rr, -H, 0, n),
-        ...arcPts(U - rr, vT - rr, rr, 0, H, n),
-        ...arcPts(-U + rr, vT - rr, rr, H, 2 * H, n),
-        ...arcPts(-U + rr, vB + rr, rr, 2 * H, 3 * H, n),
-      ];
+      const half = Array.from({ length: n + 1 }, (_, i): Vec2 => {
+        const a = (i / n) * Q;
+        return [c * (0.45 + 0.55 * Math.cos(a)), h * 0.32 * Math.sin(a)];
+      });
+      const tip = Array.from({ length: n + 1 }, (_, i): Vec2 => {
+        const a = (i / n) * Q;
+        return [c * 0.45 * (1 - Math.sin(a)) , h * (0.32 + 0.18 * (1 - Math.cos(a)))];
+      });
+      const top = [...half, ...tip.slice(1)];
+      return [...top, ...top.slice(0, -1).reverse().map(([x, y]): Vec2 => [x, h - y])];
     }
-    case 'chamfer': {
-      const k = Math.min(0.9, h * 0.28, U * 0.4);
-      return [
-        [-U + k, vB],
-        [U - k, vB],
-        [U, vB + k],
-        [U, vT - k],
-        [U - k, vT],
-        [-U + k, vT],
-        [-U, vT - k],
-        [-U, vB + k],
-      ];
-    }
-    case 'pointed': {
-      // gothic: the ends rise to a point on the centre line with slightly convex flanks
-      const pts: Vec2[] = [];
-      const n = 12;
-      const flank = (s: number, top: boolean) => {
-        const res: Vec2[] = [];
-        for (let i = 0; i <= n; i++) {
-          const t = i / n; // 0 at the shoulder, 1 at the tip
-          const u = s * (c + e * t);
-          const dv = (h / 2) * (1 - Math.pow(t, 1.35));
-          res.push([u, top ? vM + dv : vM - dv]);
-        }
-        return res;
-      };
-      pts.push(...flank(1, false)); // bottom right shoulder -> tip
-      pts.push(...flank(1, true).reverse().slice(1)); // tip -> top right shoulder
-      pts.push(...flank(-1, true)); // top left shoulder -> tip
-      pts.push(...flank(-1, false).reverse().slice(1));
-      return pts;
-    }
-    case 'scroll': {
-      // ribbon with swallowtail (forked) ends
-      const notch = 0.55 * e;
-      return [
-        [-U, vB],
-        [U, vB],
-        [U - notch, vM],
-        [U, vT],
-        [-U, vT],
-        [-U + notch, vM],
-      ];
-    }
-    case 'leaf': {
-      // blade: full height over the core, curved taper to a raised point at each end
+    case 'tab':
+      return at([[1, 0], [1, 0.2], [0, 0.2], [0, 0.8], [1, 0.8], [1, 1]]);
+    case 'fang': { // a hooked claw, curling up
       const n = 16;
-      const top: Vec2[] = [];
-      const bottom: Vec2[] = [];
-      const taper = (x: number, p: number) => 1 - Math.pow(x, p);
-      for (let i = 0; i <= n; i++) {
-        const x = i / n;
-        const lift = 0.22 * h * x * x;
-        bottom.push([c + e * x, vM + lift - (h / 2) * taper(x, 1.4)]);
-        top.push([c + e * x, vM + lift + (h / 2) * taper(x, 1.9)]);
+      const tip: Vec2 = [0, h * 0.06];
+      const out: Vec2[] = [[c, 0]];
+      for (let i = 1; i <= n; i++) {
+        const t = i / n;
+        out.push([c * (1 - t) ** 1.15, h * 0.26 * Math.sin(t * Math.PI) * 0.9 + tip[1] * t]);
       }
-      const right = [...bottom, ...top.reverse().slice(1)];
-      const left = right.map(([u, v]): Vec2 => [-u, v]).reverse();
-      return [...right, ...left];
-    }
-    case 'jagged': {
-      // torn sheet: every edge nibbled inwards by a deterministic random amount
-      const amp = Math.min(0.35, h * 0.1);
-      const pts: Vec2[] = [];
-      const step = 0.55;
-      let seed = 1;
-      const nu = Math.max(2, Math.ceil((2 * U) / step));
-      const nv = Math.max(2, Math.ceil(h / step));
-      for (let i = 0; i < nu; i++) pts.push([-U + (2 * U * i) / nu, vB + amp * hash01(seed++)]);
-      for (let i = 0; i < nv; i++) {
-        const t = i / nv;
-        pts.push([
-          U - (0.2 + 0.8 * Math.abs(Math.sin(t * 7.1))) * 0.6 * hash01(seed++) * 1.3,
-          vB + h * t,
-        ]);
+      for (let i = 1; i <= n; i++) {
+        const t = i / n;
+        out.push([c * t ** 1.9, tip[1] + (h - tip[1]) * Math.sin(t * Q) ** 1.05]);
       }
-      for (let i = 0; i < nu; i++) pts.push([U - (2 * U * i) / nu, vT - amp * hash01(seed++)]);
-      for (let i = 0; i < nv; i++) pts.push([-U + 0.6 * 1.3 * hash01(seed++), vT - h * (i / nv)]);
-      return pts;
+      return clean(out);
     }
-    case 'plank': {
-      // rough-cut board: one end sawn at an angle, the other split
-      return [
-        [-U + e, vB],
-        [U, vB],
-        [U - 0.35 * e, vM - 0.1 * h],
-        [U - 0.1 * e, vM + 0.12 * h],
-        [U - 0.6 * e, vT],
-        [-U, vT],
-      ];
+    case 'gear': { // half a cog
+      const teeth = 5;
+      const out: Vec2[] = [];
+      const point = (a: number, r: number): Vec2 => [c - c * r * Math.sin(a), h / 2 - (h / 2) * r * Math.cos(a)];
+      for (let k = 0; k < teeth; k++) {
+        const a = ((k + 0.5) / teeth) * Math.PI;
+        const w = Math.PI / teeth / 2;
+        out.push(point(a - w, 0.76), point(a - w * 0.62, 0.99), point(a + w * 0.62, 0.99), point(a + w, 0.76));
+      }
+      return [[c, 0], ...out, [c, h]];
     }
-    case 'monument': {
-      // stepped plinth: wide foot, narrower body with clipped top corners
-      const stepV = vB + 0.32 * h;
-      const k = Math.min(0.5, 0.15 * h);
-      return [
-        [-U, vB],
-        [U, vB],
-        [U, stepV],
-        [c, stepV],
-        [c, vT - k],
-        [c - k, vT],
-        [-c + k, vT],
-        [-c, vT - k],
-        [-c, stepV],
-        [-U, stepV],
-      ];
+    case 'wave':
+      return Array.from({ length: 33 }, (_, i): Vec2 => {
+        const t = i / 32;
+        return [c * (0.5 - 0.5 * Math.cos(t * Math.PI * 4)), t * h];
+      });
+    case 'torn': {
+      const n = Math.max(5, Math.round(h / 0.45));
+      const out: Vec2[] = [[c * 0.4, 0]];
+      for (let i = 1; i < n; i++) out.push([c * hash(i, 5, seed), (h * (i + 0.5 * (hash(i, 6, seed) - 0.5))) / n]);
+      return [...out, [c * 0.55, h]];
     }
+    case 'scroll':
+      return [[c, 0], [c, -pinch], [0, -pinch], [0, h + pinch], [c, h + pinch], [c, h]];
   }
+  return [[0, 0], [0, h]];
 }
 
-/** Split long edges so the bend stays smooth, then bend into flat layout space. */
-export function bendPolygon(map: RimMap, poly: Vec2[], refV: number, step = 0.25): Vec2[] {
+/** The outline of a long edge: x along it from 0 to L, y how far out it stands. */
+export function skyline(r: Rim, L: number, seed = 0): Vec2[] {
+  const a = r.rise;
+  if (r.skyline === 'straight' || a <= 0.01 || L < 1) return [[0, 0], [L, 0]];
+  if (CENTRED.has(r.skyline)) {
+    const w = Math.max(0.8, Math.min(1, r.span) * L);
+    const x0 = (L - w) / 2;
+    const at = (list: [number, number][]) => list.map(([u, v]): Vec2 => [x0 + u * w, v * a]);
+    const side = Math.min(0.18, (a * 0.25) / w);
+    let mid: Vec2[] = [];
+    if (r.skyline === 'arch') mid = Array.from({ length: 49 }, (_, i): Vec2 => [x0 + (w * i) / 48, a * (1 - (i / 24 - 1) ** 2)]);
+    else if (r.skyline === 'dome') mid = Array.from({ length: 49 }, (_, i): Vec2 => [x0 + (w * i) / 48, a * (0.5 - 0.5 * Math.cos((i / 48) * Math.PI * 2))]);
+    else if (r.skyline === 'gable') mid = at([[0, 0], [0.5, 1], [1, 0]]);
+    else if (r.skyline === 'step') mid = at([[0, 0], [side, 1], [1 - side, 1], [1, 0]]);
+    else mid = at([[0, 0], [0, 0.34], [0.14, 0.34], [0.14, 0.67], [0.28, 0.67], [0.28, 1], [0.72, 1], [0.72, 0.67], [0.86, 0.67], [0.86, 0.34], [1, 0.34], [1, 0]]);
+    return clean([[0, 0], ...mid, [L, 0]]);
+  }
+  const p = Math.max(0.3, r.pitch);
+  const n = Math.max(1, Math.round(L / p));
   const out: Vec2[] = [];
-  for (let i = 0; i < poly.length; i++) {
-    const [u0, v0] = poly[i];
-    const [u1, v1] = poly[(i + 1) % poly.length];
-    const n = Math.max(1, Math.ceil(Math.hypot(u1 - u0, v1 - v0) / step));
-    for (let k = 0; k < n; k++) {
-      const t = k / n;
-      out.push(map.bend(u0 + (u1 - u0) * t, v0 + (v1 - v0) * t, refV));
+  switch (r.skyline) {
+    case 'battlement': {
+      const q = L / (n + 0.5);
+      for (let k = 0; k <= n; k++) {
+        out.push([k * q, 0], [(k + 0.5) * q, 0]);
+        if (k < n) out.push([(k + 0.5) * q, -a], [(k + 1) * q, -a]);
+      }
+      break;
+    }
+    case 'spikes':
+      for (let k = 0; k < n; k++) out.push([(k * L) / n, 0], [((k + 0.5) * L) / n, -a]);
+      out.push([L, 0]);
+      break;
+    case 'scallop':
+      for (let i = 0; i <= n * 16; i++) {
+        const f = ((i / 16 + 0.5) % 1) * 2 - 1;
+        out.push([(i / (n * 16)) * L, -a + a * Math.sqrt(Math.max(0, 1 - f * f))]);
+      }
+      break;
+    case 'wave':
+      for (let i = 0; i <= n * 14; i++) out.push([(i / (n * 14)) * L, -a * (0.5 - 0.5 * Math.cos((i / 14) * Math.PI * 2))]);
+      break;
+    default: { // torn
+      const m = Math.max(3, Math.round(L / (p * 0.35)));
+      out.push([0, 0]);
+      for (let i = 1; i < m; i++) out.push([(L * (i + 0.6 * (hash(i, 7, seed) - 0.5))) / m, -a * hash(i, 8, seed) ** 1.6]);
+      out.push([L, 0]);
     }
   }
-  return out;
+  return clean(out);
 }
 
-/** Bent outline in flat space (convenience). */
-export function plateOutline(
-  map: RimMap,
-  type: OutlineType,
-  r: PlateRect,
-  cornerRadius: number,
-  step = 0.25,
-): Vec2[] {
-  return bendPolygon(map, outlinePolygon(type, r, cornerRadius), r.refV, step);
+/** How far an edge can bite into the plate, and stand out of it. */
+export const bite = (r: Rim) => (r.skyline === 'straight' || CENTRED.has(r.skyline) ? 0 : r.rise);
+export const crown = (r: Rim) => (CENTRED.has(r.skyline) ? r.rise : 0);
+
+function clean(p: Vec2[]): Vec2[] {
+  return p.filter((q, i) => !i || Math.hypot(q[0] - p[i - 1][0], q[1] - p[i - 1][1]) > 1e-4);
 }
 
-/** Back-compat helper: a bent rectangle. */
-export function rectOutline(map: RimMap, r: PlateRect, step = 0.25): Vec2[] {
-  return plateOutline(map, 'rect', r, 0, step);
+/** The whole silhouette of a plate W wide from y0 to y1, centred on x = 0. */
+export function outlineOf(d: Pick<Design, 'top' | 'bottom' | 'left' | 'right' | 'surface'>, W: number, y0: number, y1: number): Outline {
+  const seed = d.surface.seed;
+  const pinch = pinchOf(d, y1 - y0);
+  const hi = y1 - pinch;
+  const lo = y0 + pinch;
+  const h = hi - lo;
+  const left = endPath(d.left, h, pinch, seed + 31).map(([x, y]): Vec2 => [-W / 2 + x, hi - y]);
+  const right = endPath(d.right, h, pinch, seed + 57).map(([x, y]): Vec2 => [W / 2 - x, hi - y]);
+  const run = (a: Vec2, b: Vec2, r: Rim, out: 1 | -1, k: number) => {
+    const L = b[0] - a[0];
+    const pts = skyline(r, Math.max(0.1, L), seed + k);
+    return pts.map(([x, y]): Vec2 => [a[0] + x, a[1] + y * out]);
+  };
+  return {
+    left,
+    right,
+    top: run(left[0], right[0], d.top, 1, 11),
+    // the bottom rests on the table, so shapes in its middle are cut upwards instead
+    bottom: run(left[left.length - 1], right[right.length - 1], d.bottom, CENTRED.has(d.bottom.skyline) ? 1 : -1, 23),
+  };
 }
 
-/** Signed area (positive = counter-clockwise). */
-export function polygonArea(poly: Vec2[]): number {
-  let a = 0;
-  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
-    a += (poly[j][0] - poly[i][0]) * (poly[j][1] + poly[i][1]);
-  }
-  return a / 2;
-}
+/** As one closed line, anticlockwise. */
+export const loopOf = (o: Outline): Vec2[] =>
+  clean([...o.bottom, ...o.right.slice(0, -1).reverse(), ...o.top.slice(0, -1).reverse(), ...o.left.slice(1, -1)]);
 
-/** Rivet centres in the straight frame (u, v), mirrored at both plate ends. */
-export function rivetCentres(
-  r: PlateRect,
-  rivet: { radius: number; inset: number },
-): Array<[number, number]> {
-  const h = r.vTop - r.vBottom;
-  const vMid = (r.vBottom + r.vTop) / 2;
-  const u = r.halfU - rivet.inset;
-  // two rivets per end when the plate is tall enough, otherwise one, centred
-  const dv = h / 2 - rivet.inset;
-  const rows = dv > rivet.radius * 1.6 ? [vMid - dv, vMid + dv] : [vMid];
-  const out: Array<[number, number]> = [];
-  for (const v of rows) out.push([-u, v], [u, v]);
-  return out;
+/** Room to leave at an end so the name keeps clear of its shape. */
+export function endRoom(e: End, h: number): number {
+  const c = Math.min(e.cut, cutLimit(e, h));
+  const k: Record<End['shape'], number> = {
+    square: 0, round: 0.35, chamfer: 0.35, notch: 0.5, scoop: 0.55, shoulder: 0.5,
+    point: 0.62, swallow: 1, slant: 0.75, bracket: 0.8, tab: 0.9, fang: 0.75, gear: 0.6, wave: 1, torn: 1, scroll: 1,
+  };
+  return Math.max(0, c) * k[e.shape];
 }

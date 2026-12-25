@@ -1,7 +1,7 @@
 {
   "name": "nameplate-forge",
   "private": true,
-  "version": "0.1.0",
+  "version": "0.2.0",
   "type": "module",
   "license": "MIT",
   "scripts": {
@@ -16,26 +16,25 @@
     "e2e": "playwright test"
   },
   "dependencies": {
-    "@react-three/drei": "9.122.0",
-    "@react-three/fiber": "8.18.0",
-    "comlink": "4.4.2",
+    "@fontsource-variable/atkinson-hyperlegible-next": "^5.2.0",
+    "@iconify-json/game-icons": "^1.2.4",
     "fflate": "0.8.3",
     "lz-string": "1.5.0",
-    "manifold-3d": "3.5.5",
+    "manifold-3d": "^4.0.0",
     "opentype.js": "2.0.0",
-    "react": "18.3.1",
-    "react-dom": "18.3.1",
-    "three": "0.173.0",
-    "zustand": "5.1.0"
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "three": "^0.188.0",
+    "zustand": "^5.1.1"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",
     "@playwright/test": "1.64.1",
     "@types/node": "24.19.2",
     "@types/opentype.js": "1.3.10",
-    "@types/react": "18.3.31",
-    "@types/react-dom": "18.3.7",
-    "@types/three": "0.173.0",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "@types/three": "^0.188.0",
     "@vitejs/plugin-react": "6.3.0",
     "eslint": "10.14.0",
     "eslint-config-prettier": "10.1.8",

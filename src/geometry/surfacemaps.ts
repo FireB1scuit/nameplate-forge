@@ -182,16 +182,36 @@ export function createPlaneMap(dims: BoxDims, angleDeg = 0): RimMap {
   const q = faceIndex(angleDeg);
   const odd = q % 2 === 1;
   const halfWb = (odd ? dims.bottom[1] : dims.bottom[0]) / 2;
-  const depthB = (odd ? dims.bottom[0] : dims.bottom[1]) / 2;
-  const halfWt = Math.min(odd ? dims.top[1] : dims.top[0], 2 * halfWb) / 2;
-  const depthT = Math.min(odd ? dims.top[0] : dims.top[1], 2 * depthB) / 2;
-  const H = dims.H;
+  return createFaceMap(
+    {
+      halfWb,
+      depthB: (odd ? dims.bottom[0] : dims.bottom[1]) / 2,
+      halfWt: Math.min(odd ? dims.top[1] : dims.top[0], 2 * halfWb) / 2,
+      depthT: (odd ? dims.top[0] : dims.top[1]) / 2,
+      H: dims.H,
+    },
+    (q * Math.PI) / 2,
+  );
+}
+
+/** One flat face of a base: half widths and distances from the middle, at the bottom and the top. */
+export interface FaceDims {
+  halfWb: number;
+  halfWt: number;
+  depthB: number;
+  depthT: number;
+  H: number;
+}
+
+/** A single flat face turned to `α` radians round the base. */
+export function createFaceMap(dims: FaceDims, α = 0): RimMap {
+  const { halfWb, depthB, halfWt, H } = dims;
+  const depthT = Math.min(dims.depthT, depthB);
   if (!(halfWb > 0 && depthB > 0 && H > 0)) throw new Error('Invalid square base');
   const d = depthB - depthT;
   const s = Math.hypot(d, H);
   const nY = -H / s;
   const nZ = d / s;
-  const α = (q * Math.PI) / 2;
   const ca = Math.cos(α);
   const sa = Math.sin(α);
   const rot = (x: number, y: number, z: number): Vec3 => [x * ca - y * sa, x * sa + y * ca, z];
