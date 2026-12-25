@@ -85,8 +85,8 @@ export type Rule = 'none' | 'beside' | 'between' | 'diamond';
 export type Profile = 'none' | 'flat' | 'bevel' | 'round' | 'stepped' | 'channel' | 'double' | 'rope' | 'chain';
 export type EdgeCut = 'straight' | 'crenel' | 'teeth' | 'scallop';
 export type Detail =
-  | 'none' | 'rivets' | 'bolts' | 'spikes' | 'squares' | 'diamonds' | 'icon'
-  | 'hazard' | 'chevrons' | 'meander' | 'runes' | 'notches' | 'beads' | 'wave';
+  | 'none' | 'rivets' | 'bolts' | 'spikes' | 'squares' | 'diamonds' | 'straps' | 'skulls' | 'icon'
+  | 'beads' | 'notches' | 'panels' | 'hazard' | 'chevrons' | 'zigzag' | 'wave' | 'leaves' | 'meander' | 'runes';
 
 /** A chain or rope is a shape of its own, so nothing else can decorate it. */
 export const isCord = (p: Profile) => p === 'chain' || p === 'rope';
@@ -127,7 +127,7 @@ export type EndShape =
   | 'point' | 'swallow' | 'slant' | 'bracket' | 'tab' | 'fang' | 'gear' | 'wave' | 'torn' | 'scroll';
 /** Shapes cut from the corners themselves; the others remake the whole end. */
 export const CORNERED = new Set<EndShape>(['round', 'chamfer', 'notch', 'scoop', 'shoulder']);
-export type Stud = 'none' | 'rivets' | 'bolts' | 'spikes' | 'squares' | 'diamonds' | 'icon';
+export type Stud = 'none' | 'rivets' | 'bolts' | 'spikes' | 'squares' | 'diamonds' | 'skulls' | 'icon';
 
 export interface End extends Trim {
   shape: EndShape;
@@ -336,18 +336,6 @@ export function patternDefaults(p: Pattern): Pick<Surface, 'size' | 'height'> {
   };
   const [size, height] = own[p] ?? [1.2, 0.14];
   return { size, height };
-}
-
-const BANDS = new Set<Detail>(['hazard', 'chevrons', 'meander', 'runes', 'notches', 'wave']);
-/** Good starting sizes for a trim's decoration: single pieces, or a band of pattern. */
-export function detailDefaults(d: Detail, width: number): Pick<Trim, 'detailSize' | 'detailGap' | 'detailHeight'> {
-  const r = (n: number) => Math.round(n * 100) / 100;
-  if (BANDS.has(d)) return { detailSize: r(Math.max(0.5, width * 0.95)), detailGap: 1.6, detailHeight: 0.14 };
-  return {
-    detailSize: r(Math.min(width * 0.9, Math.max(0.35, width * 0.75))),
-    detailGap: d === 'beads' ? r(Math.max(0.5, width)) : r(Math.max(1.2, width * 3)),
-    detailHeight: 0.2,
-  };
 }
 
 /** Only the fields every trim has, for copying one to another. */

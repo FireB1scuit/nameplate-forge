@@ -1,5 +1,6 @@
 // Works out how big the plate is and where everything on it goes, before any 3D.
 import { slopeOf, type Design, type End, type Line, type Rim, type SymbolLayer } from '../design';
+import { trimDepth } from './ornaments';
 import type { Vec2 } from './conemap';
 import { PlateSurface } from './basemap';
 import { bite, crown, endRoom, outlineOf, pinchOf, type Outline } from './outline';
@@ -44,7 +45,7 @@ export interface Plan {
   warnings: Warning[];
 }
 export interface Warning {
-  code: 'small' | 'long' | 'tall' | 'glyphs' | 'thin' | 'wide' | 'carve' | 'islands' | 'loose' | 'symbol';
+  code: 'small' | 'long' | 'tall' | 'glyphs' | 'thin' | 'wide' | 'carve' | 'islands' | 'loose' | 'bare' | 'symbol';
   text: string;
 }
 /** What the page needs to know about a plan. */
@@ -62,9 +63,9 @@ export interface PlanInfo {
   symbols: { id: string; x: number; y: number; moved: Vec2; rotation: number; side: -1 | 0 | 1; w: number; h: number }[];
 }
 
-const rimDepth = (r: Rim) => (r.profile === 'none' ? 0 : r.width + (r.edge === 'straight' ? 0 : r.edgeDepth)) + bite(r);
+const rimDepth = (r: Rim) => trimDepth(r) + bite(r);
 export const endDepth = (e: End, h: number) => {
-  const trim = e.profile === 'none' ? 0 : e.width + (e.edge === 'straight' ? 0 : e.edgeDepth);
+  const trim = trimDepth(e);
   // a scroll's roll is its trim, so the two are not added up
   const shape = e.shape === 'scroll' && trim ? 0 : endRoom(e, h);
   const stud = e.stud === 'none' ? 0 : e.studIn + e.studSize / 2;

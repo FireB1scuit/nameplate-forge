@@ -2,7 +2,7 @@
 // the caller multiplies by the chosen height. Coordinates are millimetres along
 // the plate: s = along it (0 at the middle), t = up it.
 // `e` is the edge softness, matched to the mesh so edges never look jagged.
-import type { Detail, EdgeCut, Pattern, Profile } from '../design'
+import type { EdgeCut, Pattern, Profile } from '../design'
 
 export const cov = (d: number, e: number) => { const x = d / e + 0.5; return x <= 0 ? 0 : x >= 1 ? 1 : x }
 const fract = (x: number) => x - Math.floor(x)
@@ -34,22 +34,11 @@ export function lattice(gap: number, sMax: number, tMax: number): [number, numbe
 }
 
 /** Height of one stamped piece at (a, b) from its middle; r = its radius. */
-export function stamp(kind: Pattern | Detail, a: number, b: number, r: number, e: number): number {
+export function stamp(kind: Pattern, a: number, b: number, r: number): number {
+  if (kind === 'spikes') return Math.max(0, 1 - Math.max(Math.abs(a), Math.abs(b)) / (r * 0.95))
   const d = Math.hypot(a, b)
-  switch (kind) {
-    case 'studs': case 'rivets': case 'beads': return d >= r ? 0 : Math.sqrt(1 - (d / r) ** 2)
-    case 'spikes': return Math.max(0, 1 - Math.max(Math.abs(a), Math.abs(b)) / (r * 0.95))
-    case 'diamonds': { const m = (Math.abs(a) + Math.abs(b)) / (r * 1.15); return Math.max(0, Math.min(1, (1 - m) * 2.2)) }
-    case 'squares': { const m = r * 0.86 - Math.max(Math.abs(a), Math.abs(b)); return Math.max(0, Math.min(1, m / Math.max(e, r * 0.22) + 0.15)) * cov(m, e) }
-    case 'bolts': {
-      const q = Math.max(Math.abs(a), Math.abs(a) * 0.5 + Math.abs(b) * 0.866)
-      const washer = cov(r - d, e) * 0.35
-      return Math.max(washer, cov(r * 0.74 - q, e))
-    }
-    default: return 0
-  }
+  return d >= r ? 0 : Math.sqrt(1 - (d / r) ** 2)
 }
-
 
 // ------------------------------------------------- noise, for natural materials
 
@@ -284,8 +273,6 @@ export function edgeAt(k: EdgeCut, s: number, size: number): number {
   }
 }
 
-export const STAMP_DETAILS = new Set<Detail>(['rivets', 'bolts', 'spikes', 'squares', 'diamonds', 'icon', 'beads'])
-
 /** A chain filling a trim w wide. y = distance from its centre line; a face-on link sits at s = 0. */
 export function chainAt(s: number, y: number, w: number, period: number, joined = true): number {
   const L = period, r = w * 0.48, bar = r * 0.36
@@ -308,32 +295,6 @@ export function ropeAt(s: number, y: number, w: number, period: number): number 
 }
 export const ropePeriod = (w: number) => w * 0.95
 
-/** Running decoration. y = distance from the trim's centre line, w = trim width, z = detail size. */
-export function detailAt(kind: Detail, s: number, y: number, w: number, z: number, e: number): number {
-  const half = w / 2
-  switch (kind) {
-    case 'hazard': return cov((0.5 - tri((s + y) / (z * 1.6))) * z * 0.56, e) * cov(half * 0.84 - Math.abs(y), e)
-    case 'chevrons': return cov((0.42 - tri((s + Math.abs(y) * 1.1) / (z * 1.3))) * z * 0.5, e) * cov(half * 0.84 - Math.abs(y), e)
-    case 'notches': return cov((0.3 - tri(s / z + 0.5)) * z * 0.5, e) * cov(half * 0.7 - Math.abs(y), e)
-    case 'meander': {
-      const h = half * 0.72, c = z * 1.7, f = mod(s, c) - c / 2, u = c * 0.25
-      let d = Math.min(segment(f, y, -c / 2, -h, -u * 1.0, -h), segment(f, y, -u, -h, -u, h), segment(f, y, -u, h, u, h))
-      d = Math.min(d, segment(f, y, u, h, u, -h * 0.05), segment(f, y, u, -h * 0.05, 0, -h * 0.05))
-      d = Math.min(d, segment(f, y, u * 1.0, -h, c / 2, -h), segment(f, y, -u, -h, u, -h))
-      return cov(Math.min(z * 0.11, half * 0.16) - d, e)
-    }
-    case 'wave': return cov(Math.max(0.09, z * 0.13) - Math.abs(y - half * 0.5 * Math.sin((s / (z * 2.2)) * Math.PI * 2)) * 0.8, e)
-    case 'runes': {
-      const c = z * 0.95, i = Math.floor(s / c)
-      return rune(s - (i + 0.5) * c, y, Math.min(z * 1.1, w * 0.72), hash(i, 11), e)
-    }
-    default: return 0
-  }
-}
-/** Length of one repeat, so running decoration can be fitted a whole number of times. */
-export const detailPeriod = (k: Detail, z: number) =>
-  ({ hazard: z * 1.6, chevrons: z * 1.3, notches: z, meander: z * 1.7, runes: z * 0.95, wave: z * 2.2 } as Record<string, number>)[k] ?? z
-
 // ------------------------------------------------- fitting whole pieces to a run
 
 /** A stretch of trim that decoration may use, as distances along it. */
@@ -342,14 +303,7 @@ export type Run = [number, number]
 /** How one piece sits in its repeat: it fills `half` of the period either side of its middle, plus any slant. */
 interface Piece { lead: number; tail: number; half: number; slant: (y: number) => number }
 const CELL: Piece = { lead: 0, tail: 0, half: 0.5, slant: () => 0 }
-export function pieceOf(kind: Detail | 'chain' | 'edge', w: number): Piece {
-  switch (kind) {
-    case 'hazard': return { lead: w * 0.42, tail: w * 0.42, half: 0.25, slant: (y) => y }
-    case 'chevrons': return { lead: w * 0.462, tail: 0, half: 0.21, slant: (y) => Math.abs(y) * 1.1 }
-    case 'chain': return { ...CELL, half: 0.36 }
-    default: return CELL
-  }
-}
+export const pieceOf = (kind: 'chain' | 'edge'): Piece => (kind === 'chain' ? { ...CELL, half: 0.36 } : CELL)
 
 export interface Fit { from: number; to: number; first: number; period: number; last: number; piece: Piece }
 /** Spread whole pieces over each run by stretching the spacing a little. A run too short for one piece stays plain. */
@@ -374,6 +328,3 @@ export function pieceAt(fits: Fit[], s: number, y: number): { fit: Fit; q: numbe
   }
   return null
 }
-
-/** How far a separate piece of radius 1 reaches across the trim. */
-export const reachOf = (k: Detail) => ({ spikes: 0.95, diamonds: 1.15, squares: 0.86 } as Record<string, number>)[k] ?? 1

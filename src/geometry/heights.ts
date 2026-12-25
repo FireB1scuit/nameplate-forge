@@ -2,15 +2,16 @@
 // of a fine grid. Rims, ends, letters and symbols are all laid over one another here, so nothing
 // can float, and turning it into a solid afterwards is always the same simple step.
 // The approach comes from Pauldron Forge.
-import { isCord, isGear, type Art, type Design, type End, type Field, type Rim, type SymbolLayer, type Trim } from '../design';
+import { isCord, isGear, type Art, type Design, type Detail, type End, type Field, type Rim, type SymbolLayer, type Trim } from '../design';
 import type { ManifoldToplevel } from 'manifold-3d';
 import type { Vec2 } from './conemap';
 import { section } from './contour';
 import type { PlacedSymbol, Plan, Warning } from './layout';
+import { bandHeight, fitBand, fitPieces, hasBand, hasPieces, joint, ledge, legs, pieceHeight, pieceSize, sharedCorner, spotAt, type Edge, type Fit as Band } from './ornaments';
 import { Path, Region } from './path';
 import {
-  LAYOUTS, STAMPED, STAMP_DETAILS, chainAt, chainPeriod, cov, detailAt, detailPeriod, edgeAt, fitRuns, hash, lattice, patternAt,
-  pieceAt, pieceOf, profileAt, reachOf, ropeAt, ropePeriod, stamp, type Fit, type Run,
+  LAYOUTS, STAMPED, chainAt, chainPeriod, cov, edgeAt, fitRuns, hash, lattice, patternAt,
+  pieceAt, pieceOf, profileAt, ropeAt, ropePeriod, stamp, type Fit, type Run,
 } from './patterns';
 import { ART_PX, MASK_N, reliefAt, sample, type ArtField } from './relief';
 
@@ -44,28 +45,30 @@ export interface Heights {
 }
 
 const clamp = (x: number, lo: number, hi: number) => (x < lo ? lo : x > hi ? hi : x);
-const isRun = (t: Trim) => t.profile !== 'none' && !isCord(t.profile) && t.detail !== 'none' && !STAMP_DETAILS.has(t.detail);
 const shaped = (t: Trim) => t.profile !== 'none' && !isCord(t.profile) && t.edge !== 'straight';
 
 /** A trim laid along one edge, ready to be asked for its height anywhere. */
 class Strip {
   readonly w: number;
-  private runs: Fit[];
+  /** where its running decoration goes */
+  readonly band: Band[];
   private cuts: Fit[];
   private cord: Fit[];
   constructor(
     readonly t: Trim,
     readonly path: Path,
-    /** stretch running decoration may use, and the one shaped edges may */
-    readonly run: Run[],
+    /** stretches a chain may use, the ones shaped edges may, and the ones its decoration may */
+    run: Run[],
     edge: Run[],
+    readonly free: Run[],
     private e: number,
+    private side: Edge,
   ) {
     this.w = t.profile === 'none' ? 0 : t.width;
     const inside = (r: Run[]) => r.map(([a, b]): Run => [a + 0.04, b - 0.04]);
-    this.runs = isRun(t) ? fitRuns(inside(run), detailPeriod(t.detail, t.detailSize), pieceOf(t.detail, t.width)) : [];
-    this.cuts = shaped(t) ? fitRuns(edge, t.edgeSize, pieceOf('edge', 0)) : [];
-    this.cord = t.profile === 'chain' ? fitRuns(inside(run), chainPeriod(t.width), pieceOf('chain', 0)) : [];
+    this.band = hasBand(t) ? fitBand(t.detail, free, t.width, t.detailSize, path.total) : [];
+    this.cuts = shaped(t) ? fitRuns(edge, t.edgeSize, pieceOf('edge')) : [];
+    this.cord = t.profile === 'chain' ? fitRuns(inside(run), chainPeriod(t.width), pieceOf('chain')) : [];
   }
   /** height, how much it covers, how much decoration covers, and distance in from its inner edge */
   h = 0;
@@ -91,16 +94,16 @@ class Strip {
       const p = pieceAt(this.cord, s, 0);
       this.h = p ? t.height * chainAt(p.q, d - w / 2, w, p.fit.period, p.q > 0 && p.q < p.fit.last * p.fit.period) : 0;
     } else if (t.profile === 'rope') this.h = t.height * ropeAt(s, d - w / 2, w, ropePeriod(w));
-    else this.h = t.height * profileAt(t.profile, d / lim, w, e) * this.cover;
-    if (this.runs.length && this.cover > 0) {
-      const y2 = d - w / 2;
-      const p = pieceAt(this.runs, s, y2);
-      if (p) {
-        const q = p.q + (t.detail === 'notches' ? 0 : p.fit.period / 2);
-        this.deco = detailAt(t.detail, q, y2, w, (t.detailSize * p.fit.period) / detailPeriod(t.detail, t.detailSize), e) * this.cover;
-        this.h += t.detailHeight * this.deco;
+    else if (this.band.length) {
+      const low = ledge(t);
+      this.h = t.height * low * this.cover;
+      const at = spotAt(t.detail, this.band, s, d - w / 2, w, path.total);
+      if (at) {
+        const v = bandHeight(t.detail, at, d - w / 2, w, e, this.side) * this.cover;
+        this.h += (t.detailHeight + t.height * (1 - low)) * v;
+        this.deco = Math.min(1, v * (t.detail === 'beads' || t.detail === 'leaves' ? 3 : 1));
       }
-    }
+    } else this.h = t.height * profileAt(t.profile, d / lim, w, e) * this.cover;
   }
 }
 
@@ -263,29 +266,39 @@ export function sculpt(M: ManifoldToplevel, d: Design, plan: Plan, g: Grid, fiel
     const k = r.blockWidth / 2 + 0.12;
     return ([[0, L / 2 - k], [L / 2 + k, L]] as Run[]).filter(([a, b]) => b > a);
   };
-  const rimStrip = (r: Rim, pts: Vec2[]) => {
+  const first = (p: Vec2[]): Vec2 => [p[1][0] - p[0][0], p[1][1] - p[0][1]];
+  const last = (p: Vec2[]): Vec2 => first([p[p.length - 1], p[p.length - 2]]);
+  const AIR = 0.12; // plain trim left at each end of its decoration
+  const rimStrip = (r: Rim, pts: Vec2[], end: (p: Vec2[]) => Vec2) => {
     const path = new Path(pts, !has(ends.l), !has(ends.r));
-    const a = d.corners === 'rims' || !has(ends.l) ? 0 : ends.l.width;
-    const b = path.total - (d.corners === 'rims' || !has(ends.r) ? 0 : ends.r.width);
-    const cut = (runs: Run[]) => runs.map(([p, q]): Run => [Math.max(p, a), Math.min(q, b)]).filter(([p, q]) => q > p);
-    const run = cut(block(r, path.total));
-    return new Strip(r, path, run, run, e);
+    const room = (t: End) => (d.corners === 'rims' || !has(t) ? 0 : t.width);
+    const a = room(ends.l);
+    const b = path.total - room(ends.r);
+    const cut = (runs: Run[], a: number, b: number) => runs.map(([p, q]): Run => [Math.max(p, a), Math.min(q, b)]).filter(([p, q]) => q > p);
+    const run = cut(block(r, path.total), a, b);
+    const clear = (t: End, own: Vec2, edge: Vec2[]) => (room(t) ? (t.shape === 'scroll' ? t.width : joint(own, end(edge), r.width, t.width)) : 0) + AIR;
+    const free = cut(block(r, path.total), clear(ends.l, first(pts), O.left), path.total - clear(ends.r, last(pts), O.right));
+    return new Strip(r, path, run, run, free.flatMap((q) => legs(path, r.width, q)), e, r === d.top ? 'top' : 'bottom');
   };
-  const endStrip = (t: End, pts: Vec2[]) => {
+  const endStrip = (t: End, pts: Vec2[], up: 1 | -1) => {
     // a scroll's roll is shaped from its outer edge alone
-    const path = new Path(t.shape === 'scroll' ? pts.slice(2, 4) : pts);
-    const own = d.corners === 'rims' && t.shape !== 'scroll';
+    const roll = t.shape === 'scroll';
+    const path = new Path(roll ? pts.slice(2, 4) : pts);
+    const own = d.corners === 'rims' && !roll;
     const a = own && has(d.top) ? d.top.width : 0;
     const b = path.total - (own && has(d.bottom) ? d.bottom.width : 0);
     const run: Run[] = b > a ? [[a, b]] : [];
     const e0 = Math.max(a, has(d.top) ? d.top.width : 0);
     const e1 = Math.min(b, path.total - (has(d.bottom) ? d.bottom.width : 0));
-    return new Strip(t, path, run, e1 > e0 ? [[e0, e1]] : [], e);
+    const clear = (r: Rim, own: Vec2, rim: Vec2) => (has(r) && d.corners !== 'ends' && !roll ? joint(own, rim, t.width, r.width) : 0) + AIR;
+    const out: Vec2 = [up, 0]; // along the rims, away from this end
+    const free: Run = [clear(d.top, first(pts), out), path.total - clear(d.bottom, last(pts), out)];
+    return new Strip(t, path, run, e1 > e0 ? [[e0, e1]] : [], free[1] > free[0] ? legs(path, t.width, free) : [], e, up > 0 ? 'left' : 'right');
   };
-  const sTop = rimStrip(d.top, O.top);
-  const sLow = rimStrip(d.bottom, O.bottom);
-  const sL = endStrip(d.left, O.left);
-  const sR = endStrip(d.right, O.right);
+  const sTop = rimStrip(d.top, O.top, first);
+  const sLow = rimStrip(d.bottom, O.bottom, last);
+  const sL = endStrip(d.left, O.left, 1);
+  const sR = endStrip(d.right, O.right, -1);
   const blockAt = (r: Rim, s: Strip, x: number, y: number) => {
     if (!r.block) return 0;
     s.path.near(x, y);
@@ -387,21 +400,22 @@ export function sculpt(M: ManifoldToplevel, d: Design, plan: Plan, g: Grid, fiel
       }
 
   /** One separate piece: a rivet, a spike, a small symbol. */
-  const put = (kind: Parameters<typeof stamp>[0], x: number, y: number, r: number, height: number, art: ArtField | undefined, turn = 0) => {
+  const put = (shape: (a: number, b: number) => number, x: number, y: number, r: number, height: number, art: ArtField | undefined, turn = 0, onTrim = false) => {
     const ci = clamp(Math.round((x - g.x0) / step), 0, nu - 1);
     const cj = clamp(Math.round((y - g.y0) / step), 0, nv - 1);
     const ground = h[cj * nu + ci];
     const mm = (2 * r) / ART_PX;
     const c = Math.cos(turn);
     const s = Math.sin(turn);
-    near(x, y, r * 1.5, (o, a0, b0) => {
+    near(x, y, r * 1.55, (o, a0, b0) => {
       const a = a0 * c + b0 * s;
       const b = -a0 * s + b0 * c;
-      const v = art ? reliefAt('round', sample(art.dist, a / mm + MASK_N / 2, MASK_N / 2 - b / mm) * mm, 0.6, art.thickest * mm, e) : stamp(kind, a, b, r, e);
+      const v = art ? reliefAt('round', sample(art.dist, a / mm + MASK_N / 2, MASK_N / 2 - b / mm) * mm, 0.6, art.thickest * mm, e) : shape(a, b);
       if (v <= 0) return;
       h[o] = height >= 0 ? Math.max(h[o], ground + height * v) : Math.min(h[o], ground + height * v);
       stack[o] = Math.max(stack[o], h[o]);
       wDet[o] = Math.max(wDet[o], Math.min(1, v * 3));
+      if (onTrim) wTrim[o] = Math.max(wTrim[o], Math.min(1, v * 3)); // it may stand out over the trim's inner edge
     });
   };
 
@@ -423,63 +437,51 @@ export function sculpt(M: ManifoldToplevel, d: Design, plan: Plan, g: Grid, fiel
           const j2 = Math.round(j + (r / step) * Math.sin((q * Math.PI) / 4));
           if (i2 >= 0 && j2 >= 0 && i2 < nu && j2 < nv && keep[j2 * nu + i2] < 0.99) free = false;
         }
-        if (free && keep[j * nu + i] > 0.99) put(S.pattern, x, y, r, carve, art);
+        if (free && keep[j * nu + i] > 0.99) put((a, b) => stamp(S.pattern, a, b, r), x, y, r, carve, art);
       }
   }
 
   // ------------------------------------------------ rivets and other pieces along the trims
-  const studs = (s: Strip, kind: 'rim' | 'end') => {
+  const fix = (s: Strip, kind: 'rim' | 'end') => {
     const t = s.t;
-    if (!s.w || isCord(t.profile) || !STAMP_DETAILS.has(t.detail) || t.detailHeight === 0) return;
+    if (!hasPieces(t)) return;
     const art = t.detail === 'icon' ? fields(t.detailArt) : undefined;
     if (t.detail === 'icon' && !art) return;
-    const r = Math.min(t.detailSize / 2, (t.width * 0.5) / reachOf(t.detail)); // never wider than the trim
+    const { r, at } = pieceSize(t);
     const total = s.path.total;
-    const pieces = (x: Trim) => has(x) && STAMP_DETAILS.has(x.detail) && !isCord(x.profile) && x.detailHeight !== 0;
-    const own = r * 1.3;
-    let runs: [number, number, boolean, boolean][]; // from, to, and whether the piece at each end is already there
-    if (kind === 'rim') {
-      // the ends place the pieces in the corners; the rim spaces its own evenly from those
-      const from = (x: End): [number, boolean] => {
-        const theirs = pieces(x) && d.corners !== 'rims' && x.shape !== 'scroll';
-        if (theirs) return [x.shape === 'square' ? x.width / 2 : 0, true];
-        if (has(x) && (d.corners === 'ends' || x.shape === 'scroll')) return [x.width + own, false];
-        return [Math.max(own, (has(x) ? x.width : t.width) / 2), false];
-      };
-      const [a, af] = from(d.left);
-      const [b, bf] = from(d.right);
-      const rim = t as Rim;
-      const k = rim.blockWidth / 2 + own;
-      runs = rim.block ? [[a, total / 2 - k, af, false], [total / 2 + k, total - b, false, bf]] : [[a, total - b, af, bf]];
-    } else {
-      const square = (t as End).shape === 'square';
-      const from = (x: Rim) => (d.corners === 'rims' && has(x) ? x.width + own : square ? Math.max(own, (has(x) ? x.width : t.width) / 2) : own * 0.4);
-      runs = [[from(d.top), total - from(d.bottom), false, false]];
-    }
-    for (const [a, b, af, bf] of runs) {
-      if (b < a - 0.01) continue;
-      const n = Math.max(b - a > r * 2.2 ? 1 : 0, Math.round((b - a) / Math.max(t.detailGap, r * 2.15)));
-      for (let k = 0; k <= n; k++) {
-        if ((af && !k) || (bf && k === n)) continue;
-        const q = n ? a + ((b - a) * k) / n : (a + b) / 2;
-        const { p, dir } = s.path.at(q);
-        // step in from the edge to the middle of the trim; the inside is on the side facing the plate's centre line
-        const side: Vec2 = kind === 'rim' ? (s === sTop ? [dir[1], -dir[0]] : [-dir[1], dir[0]]) : s === sL ? [-dir[1], dir[0]] : [dir[1], -dir[0]];
-        put(t.detail, p[0] + (side[0] * t.width) / 2, p[1] + (side[1] * t.width) / 2, r, t.detailHeight, art);
-      }
+    let spots: number[];
+    const [from, to]: [Trim, Trim] = kind === 'rim' ? [d.left, d.right] : [d.top, d.bottom];
+    const shares = (x: Trim) => (kind === 'rim' ? sharedCorner(t as Rim, x as End) : sharedCorner(x as Rim, t as End));
+    if (shares(from) && shares(to) && !(t as Rim).block && s.free.length === 1) {
+      // a frame: one in each corner, which the ends put there, and the rest evenly between
+      const a = Math.max(from.width / 2, pieceSize(from).at);
+      const b = total - Math.max(to.width / 2, pieceSize(to).at);
+      const n = Math.max(1, Math.round((b - a) / Math.max(t.detailGap, r * 2.2)));
+      spots = Array.from({ length: n + 1 }, (_, k) => a + ((b - a) * k) / n);
+      if (kind === 'rim') spots = spots.slice(1, -1);
+    } else spots = fitPieces(s.free, r, t.detailGap, total);
+    const turned = t.detail === 'diamonds' || t.detail === 'straps' || t.detail === 'squares' || t.detail === 'spikes';
+    for (const q of spots) {
+      const { p, dir } = s.path.at(q);
+      // step in from the edge; the inside is on the side facing the plate's centre line
+      const side: Vec2 = kind === 'rim' ? (s === sTop ? [dir[1], -dir[0]] : [-dir[1], dir[0]]) : s === sL ? [-dir[1], dir[0]] : [dir[1], -dir[0]];
+      const wide = t.detail === 'straps' ? Math.max(r, t.width / 2 + 0.1) : r;
+      put((a, b) => pieceHeight(t.detail, a, b, r, e, t.width), p[0] + side[0] * at, p[1] + side[1] * at, wide, t.detailHeight, art, turned ? Math.atan2(dir[1], dir[0]) : 0, true);
     }
   };
-  studs(sTop, 'rim');
-  studs(sLow, 'rim');
-  studs(sL, 'end');
-  studs(sR, 'end');
+  fix(sTop, 'rim');
+  fix(sLow, 'rim');
+  fix(sL, 'end');
+  fix(sR, 'end');
+  const bare = ([[sTop, 'top rim'], [sLow, 'bottom rim'], [sL, 'left end'], [sR, 'right end']] as [Strip, string][]).filter(([s]) => hasBand(s.t) && !s.band.length).map(([, n]) => n);
+  if (bare.length) warnings.push({ code: 'bare', text: `The ${bare.join(' and ')} ${bare.length > 1 ? 'are' : 'is'} too short or too curved for a running decoration, so it was left plain there.` });
   for (const [t, sx] of [[d.left, -1], [d.right, 1]] as [End, 1 | -1][]) {
     if (t.stud === 'none') continue;
     const art = t.stud === 'icon' ? fields(t.studArt) : undefined;
     if (t.stud === 'icon' && !art) continue;
     const x = sx * (W / 2 - t.studIn);
     const spots = t.studAt === 'middle' || y1 - y0 < t.studIn + t.studSize * 1.1 ? [midY] : [y1 - Math.min(t.studIn, (y1 - y0) / 2), y0 + Math.min(t.studIn, (y1 - y0) / 2)];
-    for (const y of spots) put(t.stud, x, y, t.studSize / 2, t.studHeight, art, t.stud === 'bolts' ? 0.35 * sx + y : 0);
+    for (const y of spots) put((a, b) => pieceHeight(t.stud as Detail, a, b, t.studSize / 2, e), x, y, t.studSize / 2, t.studHeight, art);
   }
 
   // ------------------------------------------------ symbols, each lying over the ones before it

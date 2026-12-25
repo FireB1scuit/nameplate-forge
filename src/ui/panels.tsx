@@ -3,13 +3,14 @@ import { artLabel, BADGE_MIN } from '../art/library';
 import { BASES, SHAPES, type BaseShape } from '../data/bases';
 import { FONTS, FONT_GROUPS, cssFamily, cssWeight, findFont, ownFonts } from '../data/fonts';
 import {
-  CENTRED, CORNERED, detailDefaults, isCord, isGear, patternDefaults, slopeOf, trimOf,
+  CENTRED, CORNERED, isCord, isGear, patternDefaults, slopeOf, trimOf,
   type Art, type Detail, type EdgeCut, type End, type EndShape, type Field, type Hold, type Line, type Pattern, type Profile, type Relief, type Rim, type Rule, type Skyline, type Stud, type SymbolLayer, type Trim,
 } from '../design';
 import { importFont } from '../fontfaces';
 import { useBuilt } from '../builder';
 import { MIN_WALL } from '../geometry/heights';
-import { LAYOUTS, STAMP_DETAILS } from '../geometry/patterns';
+import { BANDS, PIECES, detailDefaults, leastWidth } from '../geometry/ornaments';
+import { LAYOUTS } from '../geometry/patterns';
 import { BLANK, GROUPS, PRESETS, presetId, type Preset } from '../presets';
 import { rollPlate } from '../random';
 import { edit, useForge } from '../store';
@@ -17,7 +18,7 @@ import { ArtPreview, Section, Segments, Slider, Tiles, Toggle } from './controls
 import { GearLibrary } from './GearLibrary';
 import { Layers } from './Layers';
 import { Library } from './Library';
-import { EndThumb, FieldThumb, PatternThumb, ReliefThumb, SkyThumb, StudThumb, TrimThumb } from './thumbs';
+import { DetailThumb, EndThumb, FieldThumb, PatternThumb, ReliefThumb, SkyThumb, StudThumb, TrimThumb } from './thumbs';
 
 const useDesign = () => useForge((s) => s.design);
 
@@ -369,13 +370,19 @@ export function TexturePanel() {
 
 const PROFILES: [Profile, string][] = [['none', 'None'], ['flat', 'Flat'], ['bevel', 'Bevelled'], ['round', 'Rounded'], ['stepped', 'Stepped'], ['channel', 'Channel'], ['double', 'Twin bead'], ['rope', 'Rope'], ['chain', 'Chain']];
 const EDGES: [EdgeCut, string][] = [['straight', 'Straight'], ['crenel', 'Castle'], ['teeth', 'Teeth'], ['scallop', 'Scalloped']];
-const DETAILS: [Detail, string][] = [
-  ['none', 'Plain'], ['rivets', 'Rivets'], ['bolts', 'Bolts'], ['spikes', 'Spikes'], ['squares', 'Squares'], ['diamonds', 'Diamonds'], ['beads', 'Beads'], ['icon', 'Symbol'],
-  ['hazard', 'Hazard'], ['chevrons', 'Chevrons'], ['meander', 'Meander'], ['runes', 'Runes'], ['notches', 'Notches'], ['wave', 'Wave'],
+const FIXED: [Detail, string][] = [
+  ['none', 'Plain'], ['rivets', 'Rivets'], ['bolts', 'Bolts'], ['spikes', 'Spikes'], ['squares', 'Studs'], ['diamonds', 'Diamonds'],
+  ['straps', 'Straps'], ['skulls', 'Skulls'], ['icon', 'Symbol'],
+];
+const RUNNING: [Detail, string][] = [
+  ['beads', 'Pearls'], ['notches', 'Ridges'], ['panels', 'Bars'], ['zigzag', 'Dog teeth'], ['chevrons', 'Chevrons'], ['hazard', 'Hazard'],
+  ['wave', 'Wave'], ['leaves', 'Leaves'], ['meander', 'Greek key'], ['runes', 'Runes'],
 ];
 
-function TrimBody({ t, set, what }: { t: Trim; set: (p: Partial<Trim>) => void; what: string }) {
-  const pieces = STAMP_DETAILS.has(t.detail);
+function TrimBody({ t, set, what, at }: { t: Trim; set: (p: Partial<Trim>) => void; what: string; at: 'rim' | 'end' }) {
+  const pieces = PIECES.has(t.detail);
+  const pick = (detail: Detail) => set({ detail, ...detailDefaults(detail, t.width, at) });
+  const least = leastWidth(t.detail);
   return (
     <>
       <Section title="Trim">
@@ -388,11 +395,13 @@ function TrimBody({ t, set, what }: { t: Trim; set: (p: Partial<Trim>) => void; 
       </Section>
       {t.profile !== 'none' && !isCord(t.profile) && <>
         <Section title="Decoration">
-          <Tiles label="Trim decoration" cols={3} value={t.detail} options={DETAILS} on={(detail) => set({ detail, ...detailDefaults(detail, t.width) })} render={(k) => <TrimThumb profile="flat" detail={k} height={0.2} />} />
+          <Tiles label="Fixed along the trim" cols={3} value={t.detail} options={FIXED} on={pick} render={(k) => <DetailThumb detail={k} at={at} />} />
+          <Tiles label="Running along it" cols={3} value={t.detail} options={RUNNING} on={pick} render={(k) => <DetailThumb detail={k} at={at} />} />
           {t.detail === 'icon' && <ArtPicker art={t.detailArt} label="Symbol along the trim" on={(detailArt) => set({ detailArt })} />}
           {t.detail !== 'none' && <>
-            <Slider label="Size" value={t.detailSize} min={0.2} max={3} on={(detailSize) => set({ detailSize })} hint={pieces ? 'Never larger than the trim is wide.' : undefined} />
-            {pieces && <Slider label="Spacing" value={t.detailGap} min={0.4} max={10} on={(detailGap) => set({ detailGap })} />}
+            {t.width < least - 0.01 && <p className="hint warn">This needs a trim at least {least} mm wide to print clearly. <button className="link" onClick={() => pick(t.detail)}>Widen it</button></p>}
+            <Slider label={pieces ? 'Size' : 'Length of each'} value={t.detailSize} min={0.4} max={pieces ? 2.5 : 5} on={(detailSize) => set({ detailSize })} hint={BANDS.has(t.detail) ? 'Whole ones are fitted to the edge, never finer than will print.' : undefined} />
+            {pieces && <Slider label="Spacing" value={t.detailGap} min={0.6} max={12} on={(detailGap) => set({ detailGap })} />}
             <Slider label="Height" value={t.detailHeight} min={-0.4} max={0.8} step={0.01} on={(detailHeight) => set({ detailHeight })} hint="Below zero carves it in." />
           </>}
         </Section>
@@ -432,7 +441,7 @@ export function RimPanel({ which }: { which: 'top' | 'bottom' }) {
           {mid ? <Slider label="Share of the plate" value={Math.round(r.span * 100)} min={10} max={100} step={1} unit="%" on={(v) => set({ span: v / 100 })} /> : <Slider label="Length of each" value={r.pitch} min={0.5} max={8} on={(pitch) => set({ pitch })} />}
         </>}
       </Section>
-      <TrimBody t={r} set={set} what={`the ${which}`} />
+      <TrimBody t={r} set={set} what={`the ${which}`} at="rim" />
       <Section title="Middle block" open={r.block}>
         <Toggle label="Raised block in the middle" value={r.block} on={(block) => set({ block })} hint="A good spot for a small symbol." />
         {r.block && <>
@@ -450,7 +459,7 @@ const ENDS: [EndShape, string][] = [
   ['point', 'Pointed'], ['swallow', 'Swallowtail'], ['slant', 'Slanted'], ['bracket', 'Bracket'], ['tab', 'Tab'], ['scroll', 'Scroll'],
   ['fang', 'Horned'], ['gear', 'Cog'], ['wave', 'Wavy'], ['torn', 'Torn'],
 ];
-const STUDS: [Stud, string][] = [['none', 'None'], ['rivets', 'Rivet'], ['bolts', 'Bolt'], ['spikes', 'Spike'], ['squares', 'Square'], ['diamonds', 'Diamond'], ['icon', 'Symbol']];
+const STUDS: [Stud, string][] = [['none', 'None'], ['rivets', 'Rivet'], ['bolts', 'Bolt'], ['spikes', 'Spike'], ['squares', 'Stud'], ['diamonds', 'Diamond'], ['skulls', 'Skull'], ['icon', 'Symbol']];
 
 export function CornersPanel() {
   const d = useDesign();
@@ -478,7 +487,7 @@ export function CornersPanel() {
         {(CORNERED.has(e.shape) || e.shape === 'slant') && <Segments label="Corners" value={e.which} options={e.shape === 'slant' ? [['both', 'Lean in'], ['bottom', 'Lean out']] : [['both', 'Both'], ['top', 'Top'], ['bottom', 'Bottom']]} on={(which) => set({ which })} />}
       </Section>
       {rims && e.profile !== 'none' && e.shape !== 'scroll' && <Segments label="Where trims meet" value={d.corners} options={[['joined', 'Mitred'], ['rims', 'Rims run on'], ['ends', 'Ends run on']]} on={(corners) => edit.design({ corners })} />}
-      <TrimBody t={e} set={set} what="the ends" />
+      <TrimBody t={e} set={set} what="the ends" at="end" />
       <Section title="Corner pieces" open={e.stud !== 'none'}>
         <Tiles label="Corner piece" value={e.stud} options={STUDS} on={(stud) => set({ stud })} render={(k) => <StudThumb kind={k} />} />
         {e.stud === 'icon' && <ArtPicker art={e.studArt} label="Corner symbol" on={(studArt) => set({ studArt })} />}
