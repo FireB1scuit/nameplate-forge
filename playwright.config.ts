@@ -6,11 +6,14 @@ import { defineConfig } from '@playwright/test';
  */
 export default defineConfig({
   testDir: 'e2e',
-  timeout: 90_000,
+  timeout: 60_000,
+  fullyParallel: true,
+  workers: 3,
   use: {
     baseURL: 'http://localhost:4318/',
     channel: 'chrome',
-    launchOptions: { args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] },
+    // draws with the graphics card where there is one, and in software where there is not
+    launchOptions: { args: ['--ignore-gpu-blocklist', '--enable-unsafe-swiftshader'] },
   },
   webServer: {
     command: 'npx vite preview --port 4318 --strictPort',

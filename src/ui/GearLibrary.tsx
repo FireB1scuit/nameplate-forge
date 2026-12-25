@@ -36,7 +36,7 @@ export function GearLibrary({ onPick, onClose, title }: { onPick: (a: Art) => vo
     <dialog ref={ref} className="library" onClose={onClose} onClick={(e) => { if (e.target === ref.current) onClose() }}>
       <header>
         <h2>{title}</h2>
-        <input type="search" autoFocus placeholder="Search: skull, knife, seal…" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search sculpts" />
+        <input type="search" autoFocus={matchMedia('(hover: hover)').matches} placeholder="Search: skull, knife, seal…" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search sculpts" />
         <button className="icon" onClick={onClose} aria-label="Close">✕</button>
       </header>
       <nav>{['Everything', ...gearGroups().map(([g]) => g), OWN].map((s) => <button key={s} aria-current={!q && s === shelf} onClick={() => choose(s)}>{s}</button>)}</nav>

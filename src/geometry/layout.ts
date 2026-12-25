@@ -35,7 +35,8 @@ export interface Plan {
   symbols: PlacedSymbol[];
   /** how much the letters were shrunk to fit, 1 = not at all */
   k: number;
-  /** x of the middle of the lines, before moving them */
+  /** the plate height that would give the letters their full size */
+  roomy: number;
   warnings: Warning[];
 }
 export interface Warning {
@@ -48,6 +49,7 @@ export interface PlanInfo {
   y0: number;
   y1: number;
   k: number;
+  roomy: number;
   degrees: number;
   area: Plan['area'];
   lines: { id: string; box: PlacedLine['box']; size: number }[];
@@ -121,7 +123,10 @@ export function planPlate(d: Design, fonts: (id: string) => LoadedFont | undefin
   const inner = { left: endDepth(d.left, h - 2 * pinch), right: endDepth(d.right, h - 2 * pinch) };
   const HUG = 0.3;
   const reserve = (side: 'left' | 'right') => {
-    const wide = held.filter((s) => s.hold === side || s.hold === 'both').map((s) => 2 * halves.get(s.id)![0] + HUG);
+    const wide = held.filter((s) => s.hold === side || s.hold === 'both').map((s) => {
+      const hw = halves.get(s.id)![0];
+      return 2 * hw + HUG + Math.max(0, Math.min(s.x, hw)); // moved in a little, it takes the name along; further, it lies over it
+    });
     return inner[side] + Math.max(0, ...wide) + plate.padding;
   };
   const padF = d.field.shape === 'none' ? 0 : d.field.padX;
@@ -193,12 +198,12 @@ export function planPlate(d: Design, fonts: (id: string) => LoadedFont | undefin
     return [at(-1), at(1)];
   });
 
-  return { surf, W, y0, y1, outline: outlineOf(d, W, y0, y1), area, lines, symbols, k, warnings };
+  return { surf, W, y0, y1, outline: outlineOf(d, W, y0, y1), area, lines, symbols, k, roomy: h + Math.max(0, textH - roomH), warnings };
 }
 
 export function planInfo(p: Plan, fields: (l: SymbolLayer) => ArtField | undefined): PlanInfo {
   return {
-    W: p.W, y0: p.y0, y1: p.y1, k: p.k, area: p.area,
+    W: p.W, y0: p.y0, y1: p.y1, k: p.k, roomy: p.roomy, area: p.area,
     degrees: p.surf.map.kind === 'plane' ? 0 : p.surf.map.arcToDeg(p.W, p.surf.mid),
     lines: p.lines.map((l) => ({ id: l.line.id, box: l.box, size: l.size })),
     symbols: p.symbols.map((s) => {

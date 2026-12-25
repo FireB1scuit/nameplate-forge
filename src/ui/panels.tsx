@@ -92,6 +92,20 @@ export function PresetsPanel() {
 const RELIEFS: [Line['relief'], string][] = [['flat', 'Flat'], ['bevel', 'Bevel'], ['round', 'Round'], ['chisel', 'Chisel'], ['outline', 'Outline']];
 const lineName = (i: number) => (i === 0 ? 'Name' : i === 1 ? 'Second line' : `Line ${i + 1}`);
 
+/** Says so when the letters had to shrink, and offers the way out. */
+function Shrunk() {
+  const info = useBuilt((s) => s.plate?.info);
+  const height = useForge((s) => s.design.plate.height);
+  if (!info || info.k > 0.8) return null;
+  const need = Math.ceil(info.roomy * 10) / 10;
+  return (
+    <div className="shrunk">
+      <p>There is only room for the letters at {Math.round(info.k * 100)}% of the size you set.</p>
+      {need > height + 0.05 ? <button onClick={() => edit.plate({ height: need })}>Make the plate {need} mm tall</button> : <p>Try a narrower font, a shorter name or a bigger base.</p>}
+    </div>
+  );
+}
+
 export function NamePanel() {
   const d = useDesign();
   const picked = useForge((s) => s.line);
@@ -116,6 +130,7 @@ export function NamePanel() {
         </div>
       ))}</div>
       {d.lines.length < 6 && <button className="wide" onClick={edit.addLine}>Add a line</button>}
+      <Shrunk />
 
       <Section title={d.lines.length > 1 ? `${lineName(i)}: letters` : 'Letters'}>
         <Slider label="Size" value={l.size} min={0.8} max={8} most={30} on={(size) => set({ size })} hint={d.plate.shrink ? 'Height of a capital. Letters get smaller by themselves if the plate has no room.' : 'Height of a capital.'} />
@@ -353,7 +368,7 @@ export function TexturePanel() {
 // ------------------------------------------------------------------ rims and corners
 
 const PROFILES: [Profile, string][] = [['none', 'None'], ['flat', 'Flat'], ['bevel', 'Bevelled'], ['round', 'Rounded'], ['stepped', 'Stepped'], ['channel', 'Channel'], ['double', 'Twin bead'], ['rope', 'Rope'], ['chain', 'Chain']];
-const EDGES: [EdgeCut, string][] = [['straight', 'Straight'], ['crenel', 'Battlement'], ['teeth', 'Teeth'], ['scallop', 'Scalloped']];
+const EDGES: [EdgeCut, string][] = [['straight', 'Straight'], ['crenel', 'Castle'], ['teeth', 'Teeth'], ['scallop', 'Scalloped']];
 const DETAILS: [Detail, string][] = [
   ['none', 'Plain'], ['rivets', 'Rivets'], ['bolts', 'Bolts'], ['spikes', 'Spikes'], ['squares', 'Squares'], ['diamonds', 'Diamonds'], ['beads', 'Beads'], ['icon', 'Symbol'],
   ['hazard', 'Hazard'], ['chevrons', 'Chevrons'], ['meander', 'Meander'], ['runes', 'Runes'], ['notches', 'Notches'], ['wave', 'Wave'],
@@ -395,7 +410,7 @@ function TrimBody({ t, set, what }: { t: Trim; set: (p: Partial<Trim>) => void; 
 
 const SKY: [Skyline, string][] = [
   ['straight', 'Straight'], ['arch', 'Arch'], ['gable', 'Gable'], ['dome', 'Swell'], ['step', 'Step'], ['steps', 'Steps'],
-  ['battlement', 'Battlement'], ['spikes', 'Spikes'], ['scallop', 'Scallops'], ['wave', 'Wave'], ['torn', 'Torn'],
+  ['battlement', 'Castle'], ['spikes', 'Spikes'], ['scallop', 'Scallops'], ['wave', 'Wave'], ['torn', 'Torn'],
 ];
 
 export function RimPanel({ which }: { which: 'top' | 'bottom' }) {

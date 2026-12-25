@@ -110,6 +110,15 @@ function largest(cs: CrossSection): { cs: CrossSection; lost: number } {
   return { cs: best, lost };
 }
 
+/** The same height map with only every nth row and column. */
+function thinned(g: Grid, h: Float32Array, n: number): { grid: Grid; front: Float32Array } {
+  const nu = Math.ceil((g.nu - 1) / n) + 1;
+  const nv = Math.ceil((g.nv - 1) / n) + 1;
+  const front = new Float32Array(nu * nv);
+  for (let j = 0; j < nv; j++) for (let i = 0; i < nu; i++) front[j * nu + i] = h[Math.min(g.nv - 1, j * n) * g.nu + Math.min(g.nu - 1, i * n)];
+  return { grid: { ...g, nu, nv, step: g.step * n }, front };
+}
+
 /** The height map as a closed block, front and back, wrapped onto the base. */
 function block(M: ManifoldToplevel, d: Design, surf: PlateSurface, g: Grid, front: Float32Array, back: number, id: number): Manifold {
   const { nu, nv, step } = g;
@@ -173,9 +182,9 @@ function block(M: ManifoldToplevel, d: Design, surf: PlateSurface, g: Grid, fron
 }
 
 /** A flat outline pushed through the plate from w0 to w1, following the base. */
-function prism(cs: CrossSection, surf: PlateSurface, w0: number, w1: number): Manifold {
+function prism(cs: CrossSection, surf: PlateSurface, w0: number, w1: number, piece = 0.45): Manifold {
   const flat = cs.extrude(w1 - w0).translate(0, 0, w0);
-  const fine = flat.refineToLength(0.45);
+  const fine = flat.refineToLength(piece);
   const named = fine.setProperties(3, (now: number[], p: Vec3) => {
     now[0] = p[0];
     now[1] = p[1];
@@ -310,10 +319,13 @@ function make(M: ManifoldToplevel, d: Design, q: Quality, assets: Assets, fused:
     for (let o = 0; o < front.length; o++) front[o] = lift + 0.1 + (front[o] - lift - 0.1) * ease[o];
   }
   const skin = M.Manifold.reserveIDs(1);
-  const raw = block(M, d, surf, grid, front, back, skin);
+  // while a slider moves, every other row will do: the shading comes from the full map, not from the mesh
+  const mesh = q === 'draft' ? thinned(grid, front, 2) : { grid, front };
+  const raw = block(M, d, surf, mesh.grid, mesh.front, back, skin);
   let status = raw.status();
   if (status !== 'NoError') throw new Error(`The plate could not be made solid (${status}).`);
-  const cutter = prism(shape, surf, -1.5, REACH);
+  const peak = front.reduce((a, b) => Math.max(a, b), 0);
+  const cutter = prism(shape, surf, back - 0.4, peak + 0.4, q === 'draft' ? 0.9 : 0.45);
   shape.delete();
   let body = raw.intersect(cutter);
   raw.delete();
@@ -511,9 +523,10 @@ export function filePlate(M: ManifoldToplevel, d: Design, assets: Assets, o: Fil
   if (fused) {
     const base = baseSolid(M, d.base);
     const both = body.add(base);
-    body.delete();
-    base.delete();
-    body = both;
+    // the plate is sunk into the base to join it, which pushes its back edge a hair below the table
+    const flush = both.trimByPlane([0, 0, 1], 0);
+    for (const m of [body, base, both]) m.delete();
+    body = flush;
   }
   parts.unshift(partOf(body, 'Nameplate'));
   const volume = body.volume();

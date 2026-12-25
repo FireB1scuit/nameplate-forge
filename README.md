@@ -1,37 +1,64 @@
 # Nameplate Forge
 
-A free, browser-only tool for making 3D-printable nameplates that fit the rim of miniature wargaming bases. Enter the base size, text, font and style, check it in a live 3D view on the actual base, and download an STL. You don't need to install Blender or anything else.
+Design a 3D-printable nameplate for a miniature's base, see it on the real base as you work, and download it ready to print. It runs entirely in the browser: nothing to install, and nothing you make leaves your computer.
 
-**Status:** milestones M0–M5 built. Not deployed yet. Base dimensions are still estimates until real bases are measured: please [send measurements](.github/ISSUE_TEMPLATE/base-measurement.yml). See [plan.md](plan.md) for the spec, roadmap and implementation notes.
+## What you can do
 
-## Features
-- Round, oval, square and rectangular bases (sloped plastic or flat MDF edges), presets or custom sizes
-- Plates that wrap the sloped rim exactly (ovals: close approximation; squares: one flat side)
-- Nine plate styles (Plain, Riveted Iron, Gothic, Scroll Banner, Monument, Wooden Plank, Scrap Metal, Xenos Sleek, Forge Cog), every layer editable: outline, border, end-caps (or your own SVG), surface texture
-- Eight bundled open-licence fonts, or upload your own (stays on your device)
-- Raised, engraved or cut-through text; a second line for rank; thicken strokes; alignment
-- Blend-into-rim, top lip that hooks over the edge, fire-arc notches
-- Live 3D view: camera presets, painted preview, 28 mm figure for scale, ruler, PNG screenshot
-- Print check: watertight, thin strokes for your printer (resin/FDM), readability, with one-click fixes
-- Export STL or 3MF (plate and text as separate parts), in place or flat for printing, with or without the base
-- Squad batch: paste names → per-plate fit check → ZIP of STL/3MF files
-- Share links, undo/redo, saved styles, works offline once loaded
+The tabs go in the order you would build a plate:
+
+| Tab | What it changes |
+| --- | --- |
+| **Presets** | 95 finished looks: Space Marine chapters, the Imperium, Chaos, xenos, Age of Sigmar, fantasy, sci-fi and Star Wars. Or a blank plate, or a random one. |
+| **Name** | Up to six lines, each with its own size, spacing, carving (raised, engraved, cut through) and place. A panel behind the name. |
+| **Fonts** | 38 bundled fonts shown with your own wording, or any font file of yours. |
+| **Base** | Round, oval, square, rectangle, polygons with 3 to 12 sides, or no base at all. Common sizes or any size, edge height and slope. |
+| **Plate** | Width, height, thickness, where it sits, a lip over the top edge, thinning into the base. |
+| **Texture** | 37 surfaces with size, height and angle, and battle damage. |
+| **Top rim, Bottom rim** | The outline, the trim's shape, its decoration, its inner edge, a block in the middle. |
+| **Corners** | 16 end shapes with their own trim and corner pieces, for both ends or only one. |
+| **Decorations** | Symbols, 70 sculpted pieces, letters, your own pictures and your own 3D models, in layers. |
+| **Materials** | A paint preview: colours, finishes, wash and edge highlights. |
+| **Save and print** | A print check, STL or 3MF, saved plates, share links and design files. |
+
+On the stage you can drag symbols and lines, click any part to open its tab, and watch the whole plate unrolled in the strip below the base.
+
+**Base sizes are typical values, not measurements.** For a snug fit, measure your base and type the numbers in under Base.
+
+## How it works
+
+Everything on the plate is one height map. The name, trims, textures and symbols each add to or carve from it in order, so any mix of them still comes out as a single solid. That height map is cut to the plate's outline and wrapped round the base's sloped edge.
+
+- `src/design.ts`: what a plate is, as plain data
+- `src/geometry/`: `layout` decides where things go, `heights` makes the height map, `build` turns it into a solid with [manifold-3d](https://github.com/elalish/manifold), in a web worker
+- `src/viewer.ts`: the 3D stage
+- `src/ui/`: the tabs
+- `src/art/`: symbols, sculpts and pictures
 
 ## Development
+
 ```sh
 npm ci
-npm run dev       # http://localhost:5173/nameplate-forge/
-npm test          # unit + geometry tests (real manifold wasm + fonts in Node)
+npm run dev                   # http://localhost:5173/
+npm test                      # geometry, fonts, presets
 npm run lint
-npm run build && npm run preview
-npm run e2e       # Playwright smoke test (uses your installed Chrome; needs a build)
+npm run build && npm run e2e  # drives the built app in your own Chrome
+node tools/looks/render.mjs   # retakes the preset pictures; needs npm run dev running
 ```
-Pushing to `main` deploys to GitHub Pages via `.github/workflows/deploy.yml` once Pages is enabled with "GitHub Actions" as the source.
 
-Fonts are bundled from Google Fonts under the SIL Open Font License 1.1; each `public/fonts/*.ttf` ships with its `*-OFL.txt`. Geometry is built with [manifold-3d](https://github.com/elalish/manifold) (Apache-2.0).
+On Windows, open the folder with a capital drive letter (`E:\`, not `e:\`) when running the tests. Vitest cannot find its runner otherwise.
 
-- UI design mockups: https://claude.ai/artifact/6vnLvffFBKNFAVFZNAZq6G (private; ask the owner for access)
-- Planned live site: https://fireb1scuit.github.io/nameplate-forge/
+Pushing to `main` deploys to GitHub Pages through `.github/workflows/deploy.yml`, once Pages is set to use GitHub Actions.
 
-## Disclaimer
-Nameplate Forge is an unofficial fan tool. It is not affiliated with or endorsed by Games Workshop. All trademarks belong to their respective owners.
+## Credits and licences
+
+The code is MIT. The artwork and fonts have their own terms:
+
+| What | From | Licence |
+| --- | --- | --- |
+| Warhammer 40,000 faction symbols | adapted from [wh40k-icon](https://github.com/Certseeds/wh40k-icon) | CC BY-NC-SA 4.0: **not for commercial use, including selling prints** |
+| Star Wars emblems | [Font Awesome Free](https://fontawesome.com) brands | CC BY 4.0 |
+| General symbols, and the stand-ins for Age of Sigmar and Old World armies | [game-icons.net](https://game-icons.net) | CC BY 3.0 |
+| Sculpted pieces, extra chapter symbols | Pauldron Forge | shared by its author |
+| Fonts | licence beside each file in `public/fonts` | SIL Open Font License, except Aurebesh (MIT) |
+
+Nameplate Forge is an unofficial fan project. It is not made, endorsed or supported by Games Workshop, Lucasfilm or Disney. Warhammer, Star Wars and all faction names and emblems are trademarks of their owners.

@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { Art } from '../design'
+import { ARMIES, armyArt } from '../art/armies'
 import { BADGE_SHELVES, SHELVES, badgeList, badgePath, iconBody, iconNames, label } from '../art/library'
 import { FONTS, cssFamily, cssWeight } from '../data/fonts'
 import { MARKS } from '../art/marks'
@@ -10,6 +11,7 @@ import { useBadges, useIcons } from './loading'
 
 const PAGE = 180
 const BADGED = BADGE_SHELVES.map(([n]) => n)
+const HOSTS = ARMIES.map(([n]) => n)
 const OWN = 'Your own picture'
 
 /** Pick any symbol: library, letters, or your own picture. */
@@ -36,6 +38,11 @@ export function Library({ onPick, onClose, title }: { onPick: (a: Art) => void; 
     // a word can match the badge or the faction it belongs to
     return badgeList().map(([g, l]): [string, string[]] => [g, l.filter((n) => words.every((w) => `${n} ${g}`.toLowerCase().includes(w)))]).filter(([, l]) => l.length)
   }, [q, badges, shelf])
+  const armies = useMemo(() => {
+    const words = q.toLowerCase().split(/\s+/).filter(Boolean)
+    if (!words.length) return ARMIES.find(([n]) => n === shelf)?.[1] ?? []
+    return ARMIES.flatMap(([, l]) => l).filter(([n]) => words.every((w) => n.toLowerCase().includes(w)))
+  }, [q, shelf])
   const names = found ?? (shelf === 'Everything' ? iconNames() : SHELVES.find((s) => s.name === shelf)?.icons ?? [])
   const pick = (a: Art) => { onPick(a); onClose() }
   const take = async (f?: File | null) => {
@@ -45,17 +52,25 @@ export function Library({ onPick, onClose, title }: { onPick: (a: Art) => void; 
       pick({ kind: 'image', id: newId(), name: im.name, data: im.data, invert: im.invert, threshold: 0.5, depth: false })
     } catch (e) { say((e as Error).message, true) }
   }
-  const shelves: string[][] = [BADGED, SHELVES.map((s) => s.name), ['Markings', 'Letters', 'Everything', OWN]]
+  const shelves: string[][] = [BADGED, HOSTS, SHELVES.map((s) => s.name), ['Markings', 'Letters', 'Everything', OWN]]
   const choose = (s: string) => { setShelf(s); list.current?.scrollTo(0, 0); setQ(''); setCount(PAGE) }
   return (
     <dialog ref={ref} className="library" onClose={onClose} onClick={(e) => { if (e.target === ref.current) onClose() }}>
       <header>
         <h2>{title}</h2>
-        <input type="search" autoFocus placeholder="Search every faction and 4,000 more: Cadian, wolf…" value={q} onChange={(e) => { setQ(e.target.value); setCount(PAGE) }} aria-label="Search symbols" />
+        <input type="search" autoFocus={matchMedia('(hover: hover)').matches} placeholder="Search every faction and 4,000 more: Cadian, wolf…" value={q} onChange={(e) => { setQ(e.target.value); setCount(PAGE) }} aria-label="Search symbols" />
         <button className="icon" onClick={onClose} aria-label="Close">✕</button>
       </header>
       <nav>{shelves.map((l) => <div key={l[0]}>{l.map((s) => <button key={s} aria-current={!found && s === shelf} onClick={() => choose(s)}>{s}</button>)}</div>)}</nav>
       <div className="shelf" ref={list}>
+        {ready && badges && armies.map(([army, l]) => <section key={army}>
+          <h3>{army}</h3>
+          <div className="grid">{armyArt(l).map((a) => (
+            <button key={a.name} onClick={() => pick(a)}>{a.kind === 'chapter'
+              ? <svg viewBox="0 0 1024 1024"><path d={badgePath(a.name)} fill="currentColor" fillRule="evenodd" /></svg>
+              : <svg viewBox="0 0 512 512" dangerouslySetInnerHTML={{ __html: iconBody(a.name) ?? '' }} />}<span>{a.kind === 'chapter' ? a.name : label(a.name)}</span></button>
+          ))}</div>
+        </section>)}
         {(found || BADGED.includes(shelf)) && <>
           {!badges && <p className="hint">Loading symbols…</p>}
           {groups.map(([g, l]) => <section key={g}>
@@ -64,7 +79,7 @@ export function Library({ onPick, onClose, title }: { onPick: (a: Art) => void; 
               <button key={n} onClick={() => pick({ kind: 'chapter', name: n })}><svg viewBox="0 0 1024 1024"><path d={badgePath(n)} fill="currentColor" fillRule="evenodd" /></svg><span>{n}</span></button>
             ))}</div>
           </section>)}
-          {!!groups.length && !!found?.length && <h3>Other symbols <i>{found.length}</i></h3>}
+          {!!(groups.length + armies.length) && !!found?.length && <h3>Other symbols <i>{found.length}</i></h3>}
         </>}
         {!found && shelf === 'Markings' && <div className="grid">{Object.entries(MARKS).map(([k, m]) => (
           <button key={k} onClick={() => pick({ kind: 'mark', name: k })}><svg viewBox="0 0 512 512"><path d={m.path} fill="currentColor" /></svg><span>{m.label}</span></button>
@@ -84,9 +99,9 @@ export function Library({ onPick, onClose, title }: { onPick: (a: Art) => void; 
           <input ref={file} type="file" accept="image/*,.svg" hidden onChange={(e) => void take(e.target.files?.[0])} />
           <p className="hint">Your picture stays on this computer.</p>
         </div>}
-        {(found || ![...BADGED, 'Markings', 'Letters', OWN].includes(shelf)) && <>
+        {(found || ![...BADGED, ...HOSTS, 'Markings', 'Letters', OWN].includes(shelf)) && <>
           {!ready && <p className="hint">Loading symbols…</p>}
-          {found?.length === 0 && badges && !groups.length && <p className="empty">Nothing matches “{q}”. Try a simpler word, or add your own picture under <button className="link" onClick={() => choose(OWN)}>{OWN}</button>.</p>}
+          {found?.length === 0 && badges && !groups.length && !armies.length && <p className="empty">Nothing matches “{q}”. Try a simpler word, or add your own picture under <button className="link" onClick={() => choose(OWN)}>{OWN}</button>.</p>}
           <div className="grid">{ready && names.slice(0, count).map((n) => (
             <button key={n} onClick={() => pick({ kind: 'icon', name: n })}>
               <svg viewBox="0 0 512 512" dangerouslySetInnerHTML={{ __html: iconBody(n) ?? '' }} /><span>{label(n)}</span>

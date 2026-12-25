@@ -155,7 +155,8 @@ export function App() {
   // the button over the unrolled plate follows it as the window or the plate changes
   useEffect(() => {
     const place = () => setStrip(viewer.current?.strip() ?? null);
-    const t = setTimeout(place, 700);
+    place();
+    const t = setTimeout(place, 700); // and once the plate has finished rolling up
     addEventListener('resize', place);
     return () => {
       clearTimeout(t);

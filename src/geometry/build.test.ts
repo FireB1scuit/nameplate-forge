@@ -50,5 +50,7 @@ describe('a plate is one watertight solid', () => {
     const f = filePlate(M, d, testAssets, { lay: false, base: true, split: true }, 'draft');
     expect(f.parts.map((p) => p.name)).toEqual(['Nameplate', 'Name']);
     expect(f.volume).toBeGreaterThan(3000);
+    const z = f.parts.flatMap((p) => Array.from(p.positions).filter((_, i) => i % 3 === 2));
+    expect(z.reduce((a, b) => Math.min(a, b))).toBeCloseTo(0, 4);
   });
 });

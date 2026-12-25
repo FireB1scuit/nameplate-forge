@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { artsIn, newDesign, newLine, reviveDesign, type Art } from './design';
+import { ARMIES, armyArt } from './art/armies';
 import { GEAR } from './art/gear';
 import { SHELVES, BADGE_SHELVES } from './art/library';
 import { MARKS } from './art/marks';
@@ -48,6 +49,7 @@ describe('presets', () => {
 
 describe('the symbol library', () => {
   it('only lists symbols that exist', () => expect(SHELVES.flatMap((s) => s.icons).filter((n) => !icons.has(n))).toEqual([]));
+  it('knows every symbol listed for an army', () => expect(ARMIES.flatMap(([, l]) => l.flatMap(([, a]) => armyArt(a))).filter((a) => !known(a))).toEqual([]));
   it('puts every badge on a shelf', () => expect(BADGE_SHELVES.flatMap(([, g]) => g).sort()).toEqual(Object.keys(badges).sort()));
 });
 

@@ -149,7 +149,7 @@ export const edit = {
   addLine: () => {
     const { design } = useForge.getState();
     const from = design.lines[design.lines.length - 1];
-    const l = { ...newLine(''), ...from, id: newLine('').id, text: '', x: 0, y: 0 };
+    const l = { ...newLine(''), ...from, id: newLine('').id, text: '', x: 0, y: 0, size: Math.max(1.2, Math.round((design.lines.length === 1 ? from.size * 0.6 : from.size) * 10) / 10) };
     change((d) => ({ ...d, lines: [...d.lines, l] }), true);
     useForge.getState().selectLine(l.id);
   },

@@ -106,6 +106,7 @@ export class Viewer {
   private dirty = true;
   private glide: { p0: THREE.Vector3; p1: THREE.Vector3; t0: THREE.Vector3; t1: THREE.Vector3; k: number } | null = null;
   private raf = 0;
+  private last = 0;
   private stop: (() => void)[] = [];
   private still = matchMedia('(prefers-reduced-motion: reduce)').matches;
   private touched = false; // someone has turned the view themselves
@@ -436,9 +437,13 @@ export class Viewer {
 
   private tick() {
     const flat = this.u.uFlat;
+    // by the clock rather than by the frame, so a slow computer takes no longer to get there
+    const now = performance.now();
+    const step = Math.min(0.34, (now - this.last) / 480);
+    this.last = now;
     if (this.glide) {
       const g = this.glide;
-      g.k = Math.min(1, g.k + 0.035);
+      g.k = Math.min(1, g.k + step);
       const k = g.k < 0.5 ? 4 * g.k ** 3 : 1 - (-2 * g.k + 2) ** 3 / 2;
       const target = g.t0.clone().lerp(g.t1, k);
       // swing round the target rather than cutting straight across
@@ -452,7 +457,7 @@ export class Viewer {
     }
     if (flat.value !== this.goal) {
       const was = flat.value < 0.5;
-      flat.value += Math.sign(this.goal - flat.value) * Math.min(0.035, Math.abs(this.goal - flat.value));
+      flat.value += Math.sign(this.goal - flat.value) * Math.min(step, Math.abs(this.goal - flat.value));
       if (was !== flat.value < 0.5) this.showBase(this.baseOn);
       this.refresh();
       this.dirty = true;
