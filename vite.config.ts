@@ -4,8 +4,8 @@ import react from '@vitejs/plugin-react';
 
 // https://vite.dev/config/
 export default defineConfig({
-  // GitHub Pages project site: https://<user>.github.io/nameplate-forge/
-  base: '/nameplate-forge/',
+  // relative, so the same build works on GitHub Pages, any other folder, or localhost
+  base: './',
   plugins: [react()],
   worker: {
     // The geometry worker is an ES module worker (imports manifold-3d + opentype.js).

@@ -173,13 +173,36 @@ export interface LineMetrics {
   missing: string[];
 }
 
-export function measureLine(lf: LoadedFont, text: string): LineMetrics {
-  const glyphs = lf.font.stringToGlyphs(text);
+/** Some fonts carry ligature tables opentype.js cannot read; those are set letter by letter instead. */
+function glyphsOf(font: Font, text: string): Glyph[] {
+  try {
+    return font.stringToGlyphs(text);
+  } catch {
+    return [...text].map((ch) => font.charToGlyph(ch));
+  }
+}
+function kern(font: Font, a: Glyph, b: Glyph): number {
+  try {
+    return font.getKerningValue(a, b) || 0;
+  } catch {
+    return 0;
+  }
+}
+
+/** A font with only capitals (or only small letters) writes the other kind with what it has. */
+const written = (font: Font, text: string) =>
+  [...text]
+    .map((ch) => (font.charToGlyphIndex(ch) ? ch : ([ch.toUpperCase(), ch.toLowerCase()].find((c) => c.length === 1 && font.charToGlyphIndex(c)) ?? ch)))
+    .join('');
+
+export function measureLine(lf: LoadedFont, line: string): LineMetrics {
+  const text = written(lf.font, line);
+  const glyphs = glyphsOf(lf.font, text);
   const advances: number[] = [];
   let total = 0;
   for (let i = 0; i < glyphs.length; i++) {
     let adv = glyphShape(lf, glyphs[i]).advance;
-    if (i < glyphs.length - 1) adv += lf.font.getKerningValue(glyphs[i], glyphs[i + 1]) || 0;
+    if (i < glyphs.length - 1) adv += kern(lf.font, glyphs[i], glyphs[i + 1]);
     advances.push(adv);
     total += adv;
   }

@@ -6,14 +6,15 @@ export interface GearInfo {
   size: number // mm across its longest side (or, for a run, its width) as sculpted
   tall: number
   mats: number[]
-  rigid?: boolean // keeps its shape instead of bending round the pad
+  rigid?: boolean
   w?: number; h?: number // proportions
-  // runs repeat along a line that crosses the whole pad
+  // pieces with a period repeat along a line
   period?: number; bolted?: boolean; cord?: number; px?: number
 }
 const all = new Map((list as GearInfo[]).map((g) => [g.name, g]))
-export const GEAR = [...all.values()].filter((g) => g.label)
-export const gearInfo = (name: string) => all.get(name)
+/** In the order of the picture sheet. */
+export const SHEET = [...all.values()].filter((g) => g.label)
+/** Chains that run right across a shoulder pad have no place on a nameplate. */
+export const GEAR = SHEET.filter((g) => !g.period)
+export const gearInfo = (name: string) => { const g = all.get(name); return g?.period ? undefined : g }
 export const gearGroups = () => [...new Set(GEAR.map((g) => g.group))].map((g): [string, GearInfo[]] => [g, GEAR.filter((x) => x.group === g)])
-/** Below this share of its sculpted size a piece's finest parts get too thin to print. */
-export const GEAR_MIN = 0.75

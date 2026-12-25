@@ -1,22 +1,17 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
-import { App } from './App';
-import { registerFontFaces } from './ui/fontFaces';
+import '@fontsource-variable/atkinson-hyperlegible-next';
+import { registerFonts } from './fontfaces';
+import { App } from './ui/App';
 import './ui/styles.css';
 
-registerFontFaces();
-
+registerFonts();
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
     <App />
   </StrictMode>,
 );
 
-// Offline support (production only, so dev reloads are never served stale files)
-if (import.meta.env.PROD && 'serviceWorker' in navigator) {
-  window.addEventListener('load', () => {
-    navigator.serviceWorker.register(`${import.meta.env.BASE_URL}sw.js`).catch((e: unknown) => {
-      console.warn('Service worker not registered', e);
-    });
-  });
-}
+// works offline once visited; not in development, so changes are never served stale
+if (import.meta.env.PROD && 'serviceWorker' in navigator)
+  addEventListener('load', () => void navigator.serviceWorker.register(`${import.meta.env.BASE_URL}sw.js`).catch(() => {}));

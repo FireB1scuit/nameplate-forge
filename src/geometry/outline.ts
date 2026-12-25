@@ -130,7 +130,7 @@ export function skyline(r: Rim, L: number, seed = 0): Vec2[] {
     const x0 = (L - w) / 2;
     const at = (list: [number, number][]) => list.map(([u, v]): Vec2 => [x0 + u * w, v * a]);
     const side = Math.min(0.18, (a * 0.25) / w);
-    let mid: Vec2[] = [];
+    let mid: Vec2[];
     if (r.skyline === 'arch') mid = Array.from({ length: 49 }, (_, i): Vec2 => [x0 + (w * i) / 48, a * (1 - (i / 24 - 1) ** 2)]);
     else if (r.skyline === 'dome') mid = Array.from({ length: 49 }, (_, i): Vec2 => [x0 + (w * i) / 48, a * (0.5 - 0.5 * Math.cos((i / 48) * Math.PI * 2))]);
     else if (r.skyline === 'gable') mid = at([[0, 0], [0.5, 1], [1, 0]]);

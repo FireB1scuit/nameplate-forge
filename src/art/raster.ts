@@ -2,7 +2,9 @@
 import type { Art } from '../design'
 import { ART_PX, MASK_N, type Mask } from '../geometry/relief'
 import { fromText, unpackGear } from './gearfile'
-import { FONTS, artSvg, loadChapters, loadIcons } from './library'
+import { cssFamily, cssWeight } from '../data/fonts'
+import { gearInfo } from './gear'
+import { artSvg, loadBadges, loadIcons } from './library'
 
 const loadImage = (src: string) => new Promise<HTMLImageElement>((ok, no) => {
   const im = new Image()
@@ -40,16 +42,17 @@ const alphaOf = (g: CanvasRenderingContext2D): Mask => {
 const SCULPTS = import.meta.glob<string>('../assets/gear/*.bin', { eager: true, import: 'default', query: '?url' })
 
 export async function rasterise(a: Art): Promise<Mask> {
-  if (a.kind === 'model') return unpackGear(fromText(a.data))
+  if (a.kind === 'model') return { ...(await unpackGear(fromText(a.data))), tall: a.tall }
   if (a.kind === 'gear') {
     const url = SCULPTS[`../assets/gear/${a.name}.bin`]
     if (!url) throw new Error(`There is no accessory called “${a.name}”.`)
     const r = await fetch(url)
     if (!r.ok) throw new Error('That accessory could not be loaded. Check your connection and try again.')
-    return unpackGear(await r.arrayBuffer())
+    const g = gearInfo(a.name)
+    return { ...(await unpackGear(await r.arrayBuffer())), tall: g ? g.tall / g.size : 0.3 }
   }
   if (a.kind === 'icon') await loadIcons()
-  if (a.kind === 'chapter') await loadChapters()
+  if (a.kind === 'chapter') await loadBadges()
   if (a.kind === 'icon' || a.kind === 'mark' || a.kind === 'chapter') {
     const svg = artSvg(a)
     if (!svg) throw new Error(`There is no symbol called “${a.name}”.`)
@@ -62,11 +65,11 @@ export async function rasterise(a: Art): Promise<Mask> {
     return alphaOf(g)
   }
   if (a.kind === 'text') {
-    const font = FONTS.some((f) => f.id === a.font) ? a.font : FONTS[0].id
-    await document.fonts.load(`700 200px "${font}"`, a.text || ' ')
+    const font = `${cssWeight(a.font)} `, family = `"${cssFamily(a.font)}"`
+    await document.fonts.load(`${font}200px ${family}`, a.text || ' ')
     const g = canvas(), text = a.text.trim() || ' '
     let px = 300
-    const set = () => { g.font = `700 ${px}px "${font}"` }
+    const set = () => { g.font = `${font}${px}px ${family}` }
     set()
     const m0 = g.measureText(text)
     const w = m0.actualBoundingBoxLeft + m0.actualBoundingBoxRight, h = m0.actualBoundingBoxAscent + m0.actualBoundingBoxDescent

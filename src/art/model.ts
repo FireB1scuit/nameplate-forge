@@ -39,7 +39,7 @@ export async function readModel(file: File): Promise<Float32Array> {
       const g = (await new (await import('three/addons/loaders/GLTFLoader.js')).GLTFLoader().parseAsync(data, '')).scene
       const up = new T.Group(); up.rotation.x = Math.PI / 2; up.add(g); take(up) // these files have y up
     } else throw null
-  } catch (e) { throw new Error(e === null ? 'Please use an STL, OBJ, 3MF or GLB file.' : 'That model could not be read. Try saving it as an STL.') }
+  } catch (e) { throw new Error(e === null ? 'Please use an STL, OBJ, 3MF or GLB file.' : 'That model could not be read. Try saving it as an STL.', { cause: e }) }
   const n = out.reduce((s, a) => s + a.length, 0)
   if (!n) throw new Error('There is no shape in that file.')
   if (n / 9 > LIMIT) throw new Error('That model has over 3 million triangles. Please use a simpler one.')

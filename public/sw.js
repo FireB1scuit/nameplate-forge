@@ -1,11 +1,11 @@
 /*
- * Nameplate Forge service worker (plan.md §3.7 PWA/offline).
+ * Nameplate Forge service worker.
  * - Navigations: network first, falling back to the cached app shell when offline.
  * - Everything else from this origin (JS, CSS, wasm, fonts, icons): cache first, filled as used,
  *   so after one visit the app works offline. Hashed asset names make cache-first safe.
  * Bump VERSION to drop old caches.
  */
-const VERSION = 'nf-v2';
+const VERSION = 'nf-v3';
 const SCOPE = self.registration.scope;
 
 self.addEventListener('install', (event) => {
