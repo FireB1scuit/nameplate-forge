@@ -2,7 +2,7 @@
 // of a fine grid. Rims, ends, letters and symbols are all laid over one another here, so nothing
 // can float, and turning it into a solid afterwards is always the same simple step.
 // The approach comes from Pauldron Forge.
-import { isCord, isGear, type Art, type Design, type Detail, type End, type Field, type Rim, type SymbolLayer, type Trim } from '../design';
+import { isCord, isGear, MATERIALS, type Art, type Design, type Detail, type End, type Field, type Rim, type SymbolLayer, type Trim } from '../design';
 import type { ManifoldToplevel } from 'manifold-3d';
 import type { Vec2 } from './conemap';
 import { section } from './contour';
@@ -488,6 +488,7 @@ export function sculpt(M: ManifoldToplevel, d: Design, plan: Plan, g: Grid, fiel
   for (const p of placed) {
     const l = p.s.layer;
     const sculpted = isGear(l.art);
+    const own = l.art.kind === 'model' ? MATERIALS.indexOf(l.art.mat ?? 'steel') + 1 : 0;
     const deep = sculpted ? l.height * tallOf(l, p.f) : Math.max(l.height, deepest);
     const pr = (l.size / 2) * l.backSize;
     const soft = l.relief;
@@ -526,7 +527,8 @@ export function sculpt(M: ManifoldToplevel, d: Design, plan: Plan, g: Grid, fiel
         const w = MASK_N / 2 - b / p.mm;
         if (p.f.lum && (sculpted || soft === 'depth')) {
           v = on * (0.06 + 0.94 * Math.max(0, sample(p.f.lum, u, w)));
-          if (sculpted && p.f.mat && on > 0.5) mat[o] = p.f.mat[clamp(Math.round(w), 0, MASK_N - 1) * MASK_N + clamp(Math.round(u), 0, MASK_N - 1)] || 2;
+          if (own && on > 0.5) mat[o] = own;
+          else if (sculpted && p.f.mat && on > 0.5) mat[o] = p.f.mat[clamp(Math.round(w), 0, MASK_N - 1) * MASK_N + clamp(Math.round(u), 0, MASK_N - 1)] || 2;
           else if (sculpted && on > 0.5) mat[o] = 2;
         } else v = reliefAt(soft === 'depth' ? 'flat' : soft, dist, l.soft, p.thick, e);
       }
@@ -663,7 +665,7 @@ function pack(h: Float32Array, w: Float32Array[], mat: Uint8Array, nu: number, n
       b[q + k] = w[4 + k][o] * 255;
     }
     c[q] = w[8][o] * 255;
-    c[q + 1] = mat[o] * 30;
+    c[q + 1] = mat[o] * 16;
     c[q + 2] = clamp(128 + (h[o] - near[o]) * 620 + (h[o] - far[o]) * 330, 0, 255);
     c[q + 3] = 255;
   }

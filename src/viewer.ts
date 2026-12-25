@@ -227,7 +227,7 @@ export class Viewer {
           col = mix(col, tc, isTrim); fin = mix(fin, tf, isTrim);
           lay(col, fin, ${at('back')}, zoneEdge(zb.a));
           lay(col, fin, ${at('symbol')}, zoneEdge(zb.b));
-          int made = int(floor(texelFetch(uC, ivec2(clamp(grid, vec2(0.0), uGrid.zw - 1.0)), 0).g * 255.0 / 30.0 + 0.5));
+          int made = int(floor(texelFetch(uC, ivec2(clamp(grid, vec2(0.0), uGrid.zw - 1.0)), 0).g * 255.0 / 16.0 + 0.5));
           if (made > 0) { col = uCol[${at(MATERIALS[0]) - 1} + min(made, ${MATERIALS.length})]; fin = uFin[${at(MATERIALS[0]) - 1} + min(made, ${MATERIALS.length})]; }
           lay(col, fin, ${at('sub')}, zoneEdge(zb.g)); lay(col, fin, ${at('name')}, zoneEdge(zb.r));
           float cav = (zc.b - 0.5) * 2.0 * vFront;

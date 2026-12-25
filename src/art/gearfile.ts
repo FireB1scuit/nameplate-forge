@@ -20,7 +20,7 @@ export async function unpackGear(zipped: BlobPart): Promise<Mask> {
     const mix = (f: Float32Array) => (f[o] * (1 - u) + f[o + 1] * u) * (1 - v) + (f[o + N] * (1 - u) + f[o + N + 1] * u) * v
     height[q] = mix(h)
     alpha[q] = Math.max(0, Math.min(1, (mix(a) - 0.5) * 2 + 0.5)) * 255
-    mat[q] = d[P + (y >> 1) * N + (x >> 1)] & 7
+    mat[q] = d[P + (y >> 1) * N + (x >> 1)] & 15
   }
   return { alpha, height, mat }
 }

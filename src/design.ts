@@ -12,7 +12,7 @@ export type Art =
   | { kind: 'chapter'; name: string } // faction and chapter badges
   | { kind: 'text'; text: string; font: string }
   | { kind: 'gear'; name: string } // a small sculpt, stored as a height map
-  | { kind: 'model'; id: string; name: string; data: string; tall: number; thumb: string }
+  | { kind: 'model'; id: string; name: string; data: string; tall: number; thumb: string; mat?: Material }
   | {
       kind: 'image';
       id: string;
@@ -183,8 +183,9 @@ export interface Plate {
 }
 
 /** The areas that can be painted. */
-export type Material = 'bone' | 'steel' | 'brass' | 'leather' | 'paper' | 'wax' | 'fur';
-export const MATERIALS: Material[] = ['bone', 'steel', 'brass', 'leather', 'paper', 'wax', 'fur'];
+export type Material = 'bone' | 'steel' | 'brass' | 'leather' | 'paper' | 'wax' | 'fur' | 'leaf' | 'gem' | 'dark' | 'fire' | 'stone';
+/** What sculpts are made of, in the order tools/gear numbers them (from 1). */
+export const MATERIALS: Material[] = ['bone', 'steel', 'brass', 'leather', 'paper', 'wax', 'fur', 'leaf', 'gem', 'dark', 'fire', 'stone'];
 export type Zone =
   | 'plate' | 'pattern' | 'top' | 'bottom' | 'ends' | 'detail'
   | 'field' | 'name' | 'sub' | 'symbol' | 'back' | 'rim' | 'ground'
@@ -305,6 +306,7 @@ export const PAINT: Paint = {
   sub: coat('#d9b45b', 'metal'), symbol: coat('#c7cdd1', 'metal'), back: coat('#7a1417'), rim: coat('#17191b'), ground: coat('#6e5b45', 'matt'),
   bone: coat('#ddd0ab'), steel: coat('#a3abb1', 'metal'), brass: coat('#c99a3e', 'metal'), leather: coat('#6b4328'),
   paper: coat('#e6d5a4', 'matt'), wax: coat('#a3181c', 'gloss'), fur: coat('#7f7a74', 'matt'),
+  leaf: coat('#4f7d39'), gem: coat('#2b6fc4', 'gloss'), dark: coat('#26282d'), fire: coat('#e87722', 'gloss'), stone: coat('#918f87', 'matt'),
   follow: { pattern: 'plate', bottom: 'top', ends: 'top', sub: 'name' },
   wash: 0.55, edge: 0.35,
 };
@@ -380,7 +382,7 @@ function fill<T extends object>(def: T, got: unknown): T {
 const ART_KINDS = ['icon', 'mark', 'chapter', 'text', 'gear', 'model', 'image'];
 const goodArt = (a: unknown): a is Art => {
   const x = a as Art | null;
-  return !!x && ART_KINDS.includes(x.kind) && (x.kind !== 'gear' || !!gearInfo(x.name));
+  return !!x && ART_KINDS.includes(x.kind) && (x.kind !== 'gear' || !!gearInfo(x.name)) && (x.kind !== 'model' || !x.mat || MATERIALS.includes(x.mat));
 };
 const withArt = <T extends object>(t: T, keys: (keyof T)[], def: T): T => {
   const out = { ...t };

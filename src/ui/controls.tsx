@@ -1,5 +1,5 @@
 import { useId, useState, type CSSProperties, type ReactNode } from 'react';
-import { SHEET } from '../art/gear';
+import { GEAR } from '../art/gear';
 import { artLabel, artSvg } from '../art/library';
 import sheet from '../assets/gear.webp?url';
 import { cssFamily, cssWeight } from '../data/fonts';
@@ -103,8 +103,8 @@ export function Section({ title, children, open = true }: { title: string; child
 
 /** A sculpt's picture, cut from one sheet of twelve to a row. */
 export function GearPic({ name }: { name: string }) {
-  const i = SHEET.findIndex((g) => g.name === name);
-  const rows = Math.ceil(SHEET.length / 12);
+  const i = GEAR.findIndex((g) => g.name === name);
+  const rows = Math.ceil(GEAR.length / 12);
   return <span className="gearpic" style={{ backgroundImage: `url("${sheet}")`, backgroundSize: `1200% ${rows * 100}%`, backgroundPosition: `${((i % 12) / 11) * 100}% ${(Math.floor(i / 12) / Math.max(1, rows - 1)) * 100}%` }} />;
 }
 

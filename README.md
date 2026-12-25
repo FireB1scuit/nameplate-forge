@@ -16,7 +16,7 @@ The tabs go in the order you would build a plate:
 | **Texture** | 37 surfaces with size, height and angle, and battle damage. |
 | **Top rim, Bottom rim** | The outline, the trim's shape, its decoration, its inner edge, a block in the middle. |
 | **Corners** | 16 end shapes with their own trim and corner pieces, for both ends or only one. |
-| **Decorations** | Symbols, 70 sculpted pieces, letters, your own pictures and your own 3D models, in layers. |
+| **Decorations** | Symbols, 398 sculpted pieces, letters and your own pictures, in layers. **Import your own STL** (or OBJ, 3MF, GLB): choose which side faces out and what it is painted as. |
 | **Materials** | A paint preview: colours, finishes, wash and edge highlights. |
 | **Save and print** | A print check, STL or 3MF, saved plates, share links and design files. |
 
@@ -33,6 +33,7 @@ Everything on the plate is one height map. The name, trims, textures and symbols
 - `src/viewer.ts`: the 3D stage
 - `src/ui/`: the tabs
 - `src/art/`: symbols, sculpts and pictures
+- `tools/gear/`: the sculpts themselves, written in Python as shapes and baked to height maps
 
 ## Development
 
@@ -43,6 +44,14 @@ npm test                      # geometry, fonts, presets
 npm run lint
 npm run build && npm run e2e  # drives the built app in your own Chrome
 node tools/looks/render.mjs   # retakes the preset pictures; needs npm run dev running
+```
+
+To add a sculpt, write it beside the others in `tools/gear` (Python with numpy and opencv-python), look at it, then bake it into the app:
+
+```sh
+cd tools/gear
+python sheet.py out.png my-sculpt   # a quick picture; a shelf's name draws the whole shelf
+python bake.py my-sculpt            # without a name it remakes all 398, in about eight minutes
 ```
 
 On Windows, open the folder with a capital drive letter (`E:\`, not `e:\`) when running the tests. Vitest cannot find its runner otherwise.
@@ -58,7 +67,8 @@ The code is MIT. The artwork and fonts have their own terms:
 | Warhammer 40,000 faction symbols | adapted from [wh40k-icon](https://github.com/Certseeds/wh40k-icon) | CC BY-NC-SA 4.0: **not for commercial use, including selling prints** |
 | Star Wars emblems | [Font Awesome Free](https://fontawesome.com) brands | CC BY 4.0 |
 | General symbols, and the stand-ins for Age of Sigmar and Old World armies | [game-icons.net](https://game-icons.net) | CC BY 3.0 |
-| Sculpted pieces, extra chapter symbols | Pauldron Forge | shared by its author |
+| Sculpted pieces | made for this app; the first 70 for Pauldron Forge | shared by their author |
+| Extra chapter symbols | Pauldron Forge | shared by its author |
 | Fonts | licence beside each file in `public/fonts` | SIL Open Font License, except Aurebesh (MIT) |
 
 Nameplate Forge is an unofficial fan project. It is not made, endorsed or supported by Games Workshop, Lucasfilm or Disney. Warhammer, Star Wars and all faction names and emblems are trademarks of their owners.

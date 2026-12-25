@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useState } from 'react';
 import { artLabel, BADGE_MIN } from '../art/library';
+import { GEAR } from '../art/gear';
 import { BASES, SHAPES, type BaseShape } from '../data/bases';
 import { FONTS, FONT_GROUPS, cssFamily, cssWeight, findFont, ownFonts } from '../data/fonts';
 import {
-  CENTRED, CORNERED, isCord, isGear, patternDefaults, slopeOf, trimOf,
+  coatOf, CENTRED, CORNERED, isCord, isGear, patternDefaults, slopeOf, trimOf,
   type Art, type Detail, type EdgeCut, type End, type EndShape, type Field, type Hold, type Line, type Pattern, type Profile, type Relief, type Rim, type Rule, type Skyline, type Stud, type SymbolLayer, type Trim,
 } from '../design';
 import { importFont } from '../fontfaces';
@@ -18,6 +19,7 @@ import { ArtPreview, Section, Segments, Slider, Tiles, Toggle } from './controls
 import { GearLibrary } from './GearLibrary';
 import { Layers } from './Layers';
 import { Library } from './Library';
+import { MADE_OF } from './zones';
 import { DetailThumb, EndThumb, FieldThumb, PatternThumb, ReliefThumb, SkyThumb, StudThumb, TrimThumb } from './thumbs';
 
 const useDesign = () => useForge((s) => s.design);
@@ -511,7 +513,7 @@ const HOLDS: [Hold, string][] = [['left', 'Left end'], ['both', 'Both ends'], ['
 export function SymbolsPanel() {
   const d = useDesign();
   const selected = useForge((s) => s.selected);
-  const [open, setOpen] = useState<'symbol' | 'gear' | 'swap' | null>(null);
+  const [open, setOpen] = useState<'symbol' | 'gear' | 'own' | 'swap' | null>(null);
   const s = d.symbols.find((x) => x.id === selected);
   // open on the topmost one, so there is something to change straight away
   useEffect(() => {
@@ -530,13 +532,15 @@ export function SymbolsPanel() {
   const add = (art: Art) => edit.addSymbol(art, isGear(art) ? { hold: spot().hold } : spot());
   const flat = s && !isGear(s.art);
   const photo = s?.art.kind === 'image' ? s.art : null;
+  const model = s?.art.kind === 'model' ? s.art : null;
   return (
     <>
       <div className="row">
         <button className="go" onClick={() => setOpen('symbol')}>Add a symbol</button>
         <button className="go" onClick={() => setOpen('gear')}>Add a sculpt</button>
       </div>
-      {!d.symbols.length && <p className="empty">Nothing here yet. Symbols cover every Warhammer faction and thousands more; sculpts are small 3D pieces such as skulls, seals and swords.</p>}
+      <button className="wide" onClick={() => setOpen('own')}>Import your own STL</button>
+      {!d.symbols.length && <p className="empty">Nothing here yet. Symbols cover every Warhammer faction and thousands more. Sculpts are {GEAR.length} small 3D pieces: skulls and seals, dragons, ships, robots, flowers, helmets, gems and more.</p>}
       {d.symbols.length > 0 && <Layers list={d.symbols} />}
       {s && <>
         <Section title="Place">
@@ -566,6 +570,7 @@ export function SymbolsPanel() {
           {flat && <Slider label="Boldness" value={s.weight} min={-0.2} max={0.4} step={0.01} on={(weight) => set({ weight })} />}
           <Slider label="Stretch" value={s.stretch} min={0.5} max={2} unit="×" on={(stretch) => set({ stretch })} />
           {d.surface.pattern !== 'smooth' && <Slider label="Clear of the texture" value={s.gap} min={0} max={1.5} on={(gap) => set({ gap })} />}
+          {model && <Tiles label="Painted as" cols={6} value={model.mat ?? 'steel'} options={MADE_OF} on={(mat) => set({ art: { ...model, mat } })} render={(m) => <i className="dot" style={{ background: coatOf(d.paint, m).c }} />} />}
           {photo && <>
             <Toggle label="Light parts stand up" value={photo.invert} on={(invert) => set({ art: { ...photo, invert } })} />
             <Toggle label="Use the greys as depth" value={photo.depth} on={(depth) => set({ art: { ...photo, depth }, relief: depth ? 'depth' : 'flat' })} />
@@ -581,7 +586,7 @@ export function SymbolsPanel() {
         </Section>
       </>}
       {open === 'symbol' && <Library title="Add a symbol" onPick={add} onClose={() => setOpen(null)} />}
-      {open === 'gear' && <GearLibrary title="Add a sculpt" onPick={add} onClose={() => setOpen(null)} />}
+      {(open === 'gear' || open === 'own') && <GearLibrary title="Add a sculpt" own={open === 'own'} onPick={add} onClose={() => setOpen(null)} />}
       {open === 'swap' && s && (isGear(s.art)
         ? <GearLibrary title="Swap this sculpt" onPick={(art) => set({ art })} onClose={() => setOpen(null)} />
         : <Library title="Swap this symbol" onPick={(art) => set({ art })} onClose={() => setOpen(null)} />)}

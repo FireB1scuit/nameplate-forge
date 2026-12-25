@@ -200,6 +200,7 @@ input[type='range']:focus-visible { outline-offset: 2px; }
 .tiles button:hover { background: #d5dcd8; }
 .tiles button[aria-checked='true'] { background: var(--mat); color: #fff; }
 .tiles canvas { display: block; }
+.dot { width: 26px; height: 26px; border-radius: 50%; border: 1px solid #1b262455; }
 .tiles canvas, .tiles svg { padding: 0 2px; }
 .baseicon { width: 100%; max-width: 74px; fill: #8b9993; }
 .baseicon .stroke { fill: none; stroke: #8b9993; stroke-width: 3; }
