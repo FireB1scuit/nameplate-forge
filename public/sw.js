@@ -5,7 +5,7 @@
  *   so after one visit the app works offline. Hashed asset names make cache-first safe.
  * Bump VERSION to drop old caches.
  */
-const VERSION = 'nf-v3';
+const VERSION = 'nf-v4';
 const SCOPE = self.registration.scope;
 
 self.addEventListener('install', (event) => {

@@ -1,8 +1,9 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
-import '@fontsource-variable/atkinson-hyperlegible-next';
 import { registerFonts } from './fontfaces';
 import { App } from './ui/App';
+import './toolbox/theme.css';
+import './toolbox/toolbox.js';
 import './ui/styles.css';
 
 registerFonts();

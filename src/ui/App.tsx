@@ -180,8 +180,9 @@ export function App() {
     <div className="app">
       <header className="top">
         <div className="start">
+          <toolbox-button current="nameplate" />
+          <h1 className="tb-title"><toolbox-logo tool="nameplate" />Nameplate Forge</h1>
           <button onClick={reset} aria-label="Reset" title="Start again from the plate the app opens with"><svg viewBox="0 0 20 20" aria-hidden><path d="M4.500 6.500A7 7 0 1 1 3 11M4 2.500v4.500h4.500" /></svg><span>Reset</span></button>
-          <h1>Nameplate Forge</h1>
         </div>
         <label className="strip"><span>Name on the plate</span>
           <input value={first?.text ?? ''} maxLength={80} placeholder="Type a name" spellCheck={false}

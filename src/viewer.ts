@@ -254,7 +254,7 @@ export class Viewer {
 
   /** The cutting mat: 10 mm squares, drawn in the shader so they stay crisp however close you look. */
   private makeMat() {
-    const m = new THREE.MeshStandardMaterial({ color: '#3a7365', roughness: 0.95, transparent: true });
+    const m = new THREE.MeshStandardMaterial({ color: '#26447f', roughness: 0.95, transparent: true });
     m.onBeforeCompile = (s) => {
       s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vMat;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvMat = position.xy;');
       s.fragmentShader = s.fragmentShader
@@ -273,7 +273,7 @@ export class Viewer {
           float slant = rule((vMat.x + vMat.y) * 0.7071, 70.71, 0.05) * 0.4;
           float ink = max(max(fine, bold), slant) * (1.0 - smoothstep(60.0, 170.0, r));
           diffuseColor.rgb *= 0.95 + 0.1 * speck(vMat * 7.0);
-          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.36, 0.6, 0.5), ink * 0.8);
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.36, 0.5, 0.78), ink * 0.8);
           diffuseColor.a = 1.0 - smoothstep(70.0, 300.0, r);`,
         );
     };
@@ -512,7 +512,7 @@ export class Viewer {
     this.renderer.setViewport(s.x, s.y, s.w, s.h);
     this.renderer.setScissor(s.x, s.y, s.w, s.h);
     this.renderer.setScissorTest(true);
-    this.renderer.setClearColor('#dfe5e2', 1);
+    this.renderer.setClearColor('#1a2a50', 1);
     this.unrolled(s.w, s.h);
     this.renderer.setClearColor('#000000', 0);
     this.renderer.setScissorTest(false);

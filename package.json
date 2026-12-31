@@ -16,7 +16,6 @@
     "e2e": "playwright test"
   },
   "dependencies": {
-    "@fontsource-variable/atkinson-hyperlegible-next": "^5.2.0",
     "@iconify-json/game-icons": "^1.2.4",
     "fflate": "0.8.3",
     "lz-string": "1.5.0",

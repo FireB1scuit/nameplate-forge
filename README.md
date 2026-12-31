@@ -72,3 +72,7 @@ The code is MIT. The artwork and fonts have their own terms:
 | Fonts | licence beside each file in `public/fonts` | SIL Open Font License, except Aurebesh (MIT) |
 
 Nameplate Forge is an unofficial fan project. It is not made, endorsed or supported by Games Workshop, Lucasfilm or Disney. Warhammer, Star Wars and all faction names and emblems are trademarks of their owners.
+
+## Fire's Toolbox
+
+This tool is part of [Fire's Toolbox](https://fireb1scuit.github.io/FireB1scuit-s-minihobby-toolbox/). The hub button, the banner, the logo and the shared colours come from `src/toolbox`, which is a copy: change them in the [hub repository](https://github.com/FireB1scuit/FireB1scuit-s-minihobby-toolbox) and run `npm run sync` there.
