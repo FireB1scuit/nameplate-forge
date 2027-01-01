@@ -1,8 +1,10 @@
 /*
  * Nameplate Forge service worker.
  * - Navigations: network first, falling back to the cached app shell when offline.
- * - Everything else from this origin (JS, CSS, wasm, fonts, icons): cache first, filled as used,
+ * - Everything else in the app's own folder (JS, CSS, wasm, fonts, icons): cache first, filled as used,
  *   so after one visit the app works offline. Hashed asset names make cache-first safe.
+ * - Outside that folder: left alone. The Fire's Toolbox list (toolbox.json) lives with the hub on the same
+ *   origin and has to stay fresh; toolbox.js keeps its own copy for offline.
  * Bump VERSION to drop old caches.
  */
 const VERSION = 'nf-v4';
@@ -30,7 +32,7 @@ self.addEventListener('fetch', (event) => {
   const req = event.request;
   if (req.method !== 'GET') return;
   const url = new URL(req.url);
-  if (url.origin !== self.location.origin) return;
+  if (!url.href.startsWith(SCOPE)) return;
 
   if (req.mode === 'navigate') {
     event.respondWith(
