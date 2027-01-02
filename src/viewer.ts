@@ -10,6 +10,7 @@ import type { Base } from './data/bases';
 import { MATERIALS, ZONES, coatOf, isGear, type Design, type Finish, type Paint } from './design';
 import { PlateSurface, baseRing } from './geometry/basemap';
 import { STRIDE, type Built } from './geometry/build';
+import { PRINTERS, printedHeights, type PrinterId } from './geometry/printlook';
 import type { Vec2, Vec3 } from './geometry/conemap';
 import { edit, useForge, type Tab } from './store';
 
@@ -23,16 +24,34 @@ const FOV = 24;
 const SNAP = 0.3;
 
 const RESIN = '#9aa3a1';
+/** The print preview is all one orange PLA, as a slicer shows it. */
+const PLA = '#f26b1f';
 const YELLOW = '#f7c21c';
 const ROUGH: Record<Finish, number> = { matt: 0.92, satin: 0.55, gloss: 0.2, metal: 0.34, glow: 0.7 };
 
+/**
+ * The height map as it prints, read from a float texture by hand (float textures need not filter).
+ * uPrint: layer height, on, how round a layer's edge is, nozzle width (0 for resin).
+ */
+const PRINTED = /* glsl */ `
+  uniform sampler2D uH; uniform vec4 uPrint; uniform float uBack; uniform vec4 uGrid; uniform float uStep;
+  float printed(vec2 p) {
+    vec2 q = clamp((p - uGrid.xy) / uStep, vec2(0.0), uGrid.zw - 1.001);
+    ivec2 i = ivec2(floor(q)); vec2 f = q - vec2(i);
+    float a = texelFetch(uH, i, 0).r, b = texelFetch(uH, i + ivec2(1, 0), 0).r, c = texelFetch(uH, i + ivec2(0, 1), 0).r, d = texelFetch(uH, i + ivec2(1, 1), 0).r;
+    return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
+  }
+`;
 const MORPH = /* glsl */ `
   attribute vec3 flatPos; attribute vec3 along; attribute vec3 out_; attribute float front;
   uniform float uFlat; uniform vec3 uShift;
-  varying vec2 vPlate; varying vec3 vAlong; varying vec3 vOut; varying float vFront; varying vec3 vWorld;
+  varying vec2 vPlate; varying vec3 vAlong; varying vec3 vOut; varying float vFront; varying vec3 vWorld; varying float vH;
+  ${PRINTED}
 `;
+/** The front moves to where the printer can put it: detail too fine for it sinks back into the plate. */
 const MORPH_POS = /* glsl */ `
   vec3 transformed = mix(position, flatPos + uShift, uFlat);
+  if (uPrint.y > 0.5 && front > 0.5) transformed += mix(out_, vec3(0.0, 0.0, 1.0), uFlat) * (printed(flatPos.xy) - flatPos.z);
 `;
 
 /** Sand and grit on top of the base, worked out in the shader. */
@@ -96,7 +115,14 @@ export class Viewer {
     uCol: { value: ZONES.map(() => new THREE.Color(RESIN)) },
     uFin: { value: ZONES.map(() => new THREE.Vector3(0.6, 0, 0)) },
     uWash: { value: new THREE.Vector2(0.3, 0) },
+    uH: { value: null as THREE.Texture | null },
+    uPrint: { value: new THREE.Vector4() },
+    uBack: { value: 0 },
   };
+  private paint: { p: Paint; on: boolean } | null = null;
+  private printer: PrinterId | null = null;
+  /** printed height maps already worked out, for the plate now showing */
+  private prints = new Map<PrinterId, Float32Array>();
   private built: Built | null = null;
   private design: Design | null = null;
   private surf: PlateSurface | null = null;
@@ -136,7 +162,9 @@ export class Viewer {
     const depth = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, side: THREE.DoubleSide });
     depth.onBeforeCompile = (s) => {
       Object.assign(s.uniforms, this.u);
-      s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 flatPos; uniform float uFlat; uniform vec3 uShift;').replace('#include <begin_vertex>', MORPH_POS);
+      s.vertexShader = s.vertexShader
+        .replace('#include <common>', `#include <common>\nattribute vec3 flatPos; attribute vec3 out_; attribute float front; uniform float uFlat; uniform vec3 uShift;\n${PRINTED}`)
+        .replace('#include <begin_vertex>', MORPH_POS);
     };
     this.plate.customDepthMaterial = depth;
     this.mat = this.makeMat();
@@ -200,18 +228,57 @@ export class Viewer {
         .replace(
           '#include <begin_vertex>',
           `${MORPH_POS}
-          vPlate = flatPos.xy; vFront = front; vWorld = transformed;
+          vPlate = flatPos.xy; vFront = front; vWorld = transformed; vH = flatPos.z;
           vAlong = mix(along, vec3(1.0, 0.0, 0.0), uFlat); vOut = mix(out_, vec3(0.0, 0.0, 1.0), uFlat);`,
         );
       s.fragmentShader = s.fragmentShader
         .replace(
           '#include <common>',
           `#include <common>
-          varying vec2 vPlate; varying vec3 vAlong; varying vec3 vOut; varying float vFront; varying vec3 vWorld;
-          uniform sampler2D uA, uB, uC, uTilt; uniform vec4 uGrid; uniform float uStep;
+          varying vec2 vPlate; varying vec3 vAlong; varying vec3 vOut; varying float vFront; varying vec3 vWorld; varying float vH;
+          uniform sampler2D uA, uB, uC, uTilt;
+          ${PRINTED}
           uniform vec3 uCol[${n}]; uniform vec3 uFin[${n}]; uniform vec2 uWash;
           float zoneEdge(float v) { float w = max(fwidth(v), 1e-4) * 0.75; return smoothstep(0.5 - w, 0.5 + w, v); }
-          void lay(inout vec3 c, inout vec3 f, int z, float k) { c = mix(c, uCol[z], k); f = mix(f, uFin[z], k); }`,
+          void lay(inout vec3 c, inout vec3 f, int z, float k) { c = mix(c, uCol[z], k); f = mix(f, uFin[z], k); }
+          // the plate printed back-down: each layer a flat step whose edge is a squashed bead of plastic
+          vec3 layered(vec3 nW, vec3 up, vec3 nT, vec3 nS, inout vec3 col) {
+            float h; vec3 side; float slope;
+            if (vFront > 0.5) {
+              float e = uStep;
+              vec2 g = vec2(printed(vPlate + vec2(e, 0.0)) - printed(vPlate - vec2(e, 0.0)), printed(vPlate + vec2(0.0, e)) - printed(vPlate - vec2(0.0, e))) / (2.0 * e);
+              h = printed(vPlate);
+              nW = normalize(up - g.x * nT - g.y * nS);
+              slope = length(g);
+              side = slope > 1e-4 ? -normalize(g.x * nT + g.y * nS) : nT;
+            } else {
+              float c = dot(nW, up);
+              if (c < -0.3) return nW; // the back lies on the bed
+              h = vH;
+              vec3 across = nW - up * c;
+              slope = length(across) / max(abs(c), 1e-3);
+              side = length(across) > 1e-4 ? normalize(across) : nT;
+            }
+            float t = (h - uBack) / uPrint.x + 0.002;
+            float f = fract(t);
+            // fine enough to see: layer lines smaller than a pixel just blur to the plain surface
+            float seen = 1.0 - smoothstep(0.3, 0.65, fwidth(t));
+            // the steeper it is, the more of each step is the layer's edge rather than its flat top
+            float k = clamp(slope * 0.55 / (1.0 + slope * 0.55), 0.0, 1.0);
+            vec3 n = up;
+            if (f > 1.0 - k) {
+              float r = (f - (1.0 - k)) / max(k, 1e-4);
+              float y = mix(-uPrint.z, uPrint.z, r);
+              n = normalize(side * sqrt(max(0.0, 1.0 - y * y)) + up * y);
+              col *= 1.0 - 0.32 * seen * (1.0 - smoothstep(0.0, 0.22, r)) * uPrint.z; // the seam under each bead
+            } else if (uPrint.w > 0.0) {
+              // the top of each layer is drawn in lines a nozzle wide, at 45 degrees
+              float a = dot(vPlate, vec2(0.7071, 0.7071)) / uPrint.w;
+              float lines = (1.0 - smoothstep(0.15, 0.45, fwidth(a))) * (1.0 - k);
+              n = normalize(up + (nT + nS) * 0.7071 * sin(a * 6.2832) * 0.16 * lines);
+            }
+            return normalize(mix(nW, n, seen));
+          }`,
         )
         .replace(
           '#include <color_fragment>',
@@ -243,6 +310,7 @@ export class Viewer {
           vec3 nO = normalize(vOut), nT = normalize(vAlong - nO * dot(vAlong, nO)), nS = cross(nO, nT);
           vec2 tilt = texture2D(uTilt, uvz).rg;
           vec3 nW = vFront > 0.5 ? normalize(nT * tilt.x + nS * tilt.y + nO * sqrt(max(0.0, 1.0 - dot(tilt, tilt)))) : normalize(cross(dFdx(vWorld), dFdy(vWorld)));
+          if (uPrint.y > 0.5) nW = layered(nW, nO, nT, nS, diffuseColor.rgb);
           vec3 normal = normalize((viewMatrix * vec4(nW, 0.0)).xyz); vec3 nonPerturbedNormal = normal;`,
         )
         .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance = diffuseColor.rgb * fin.z * 1.6;')
@@ -352,6 +420,9 @@ export class Viewer {
     this.u.uStep.value = z.step;
     const lift = d.base.shape === 'flat' ? 0 : d.plate.gap;
     this.u.uShift.value.set(0, -(b.info.y0 + b.info.y1) / 2, -lift);
+    this.u.uBack.value = lift;
+    this.prints.clear();
+    this.applyPrint();
     if (!before || before.base !== d.base) this.setBase(d.base);
     // a bigger or differently shaped base needs a new camera spot; anything else leaves the view alone
     const moved = !before || before.base.shape !== d.base.shape || before.base.size.join() !== d.base.size.join() || before.plate.angle !== d.plate.angle;
@@ -362,6 +433,49 @@ export class Viewer {
   }
 
   setPaint(p: Paint, on: boolean) {
+    this.paint = { p, on };
+    this.applyPaint();
+  }
+
+  /** Show the plate as it would come off a printer, or as designed (null). */
+  setPrinter(id: PrinterId | null) {
+    if (id === this.printer) return;
+    this.printer = id;
+    this.applyPrint();
+    this.applyPaint();
+  }
+
+  private applyPrint() {
+    const id = this.printer;
+    const z = this.built?.zones;
+    this.u.uH.value?.dispose();
+    this.u.uH.value = null;
+    this.u.uPrint.value.set(0, 0, 0, 0);
+    if (!id || !z) return void (this.dirty = true);
+    const pr = PRINTERS[id];
+    let h = this.prints.get(id);
+    if (!h) this.prints.set(id, (h = printedHeights(z.height, z.nu, z.nv, z.step, pr)));
+    const t = new THREE.DataTexture(h as Float32Array<ArrayBuffer>, z.nu, z.nv, THREE.RedFormat, THREE.FloatType);
+    t.minFilter = t.magFilter = THREE.NearestFilter;
+    t.unpackAlignment = 1;
+    t.needsUpdate = true;
+    this.u.uH.value = t;
+    this.u.uPrint.value.set(pr.layer, 1, pr.round, id === 'resin' ? 0 : pr.line);
+    this.dirty = true;
+  }
+
+  private applyPaint() {
+    if (this.printer) {
+      for (let i = 0; i < ZONES.length; i++) {
+        this.u.uCol.value[i].set(PLA);
+        this.u.uFin.value[i].set(0.42, 0, 0);
+      }
+      this.u.uWash.value.set(0, 0);
+      this.dirty = true;
+      return;
+    }
+    if (!this.paint) return;
+    const { p, on } = this.paint;
     ZONES.forEach((z, i) => {
       const c = coatOf(p, z);
       this.u.uCol.value[i].set(on ? c.c : RESIN);
@@ -832,6 +946,14 @@ export class Viewer {
   /** The plate by itself, laid flat on nothing, for lists of saved plates and presets. */
   snapshot(w = 480, h = 150): string {
     if (!this.built) return '';
+    const printer = this.printer;
+    const print = this.u.uPrint.value.y;
+    // saved plates are pictured as designed, never as a print preview
+    if (printer) {
+      this.printer = null;
+      this.u.uPrint.value.y = 0;
+      this.applyPaint();
+    }
     const old = this.renderer.getSize(new THREE.Vector2());
     const pr = this.renderer.getPixelRatio();
     this.renderer.setPixelRatio(1);
@@ -841,6 +963,11 @@ export class Viewer {
     const url = this.renderer.domElement.toDataURL('image/webp', 0.86);
     this.renderer.setPixelRatio(pr);
     this.renderer.setSize(old.x, old.y);
+    if (printer) {
+      this.printer = printer;
+      this.u.uPrint.value.y = print;
+      this.applyPaint();
+    }
     this.dirty = true;
     return url;
   }

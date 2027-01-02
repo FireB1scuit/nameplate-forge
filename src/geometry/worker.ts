@@ -53,7 +53,7 @@ self.onmessage = async (ev: MessageEvent<Request>) => {
     const plate = buildPlate(M, msg.design, msg.quality, assets);
     const z = plate.zones;
     send({ type: 'built', id: msg.id, plate, quality: msg.quality, ms: performance.now() - t }, [
-      plate.vertices.buffer, plate.triangles.buffer, plate.mergeFrom.buffer, plate.mergeTo.buffer, z.a.buffer, z.b.buffer, z.c.buffer, z.tilt.buffer,
+      plate.vertices.buffer, plate.triangles.buffer, plate.mergeFrom.buffer, plate.mergeTo.buffer, z.a.buffer, z.b.buffer, z.c.buffer, z.tilt.buffer, z.height.buffer,
     ]);
   } catch (e) {
     send({ type: 'failed', id: msg.id, message: e instanceof Error ? e.message : String(e) });

@@ -3,6 +3,7 @@ import { settled, startBuilding, useBuilt } from '../builder';
 import { baseLabel } from '../data/bases';
 import { cssFamily, cssWeight } from '../data/fonts';
 import { sameShape } from '../design';
+import { PRINTERS, PRINTER_IDS } from '../geometry/printlook';
 import { restoreFonts } from '../fontfaces';
 import { BLANK, PRESETS, firstDesign, presetId } from '../presets';
 import { designFromHash, keepDraft, lastDraft } from '../storage';
@@ -39,7 +40,7 @@ const NAMES = Object.fromEntries(TABS.flat().map(([k, n]) => [k, n])) as Record<
 const VIEWS: [View, string][] = [['angle', 'Angle'], ['front', 'Front'], ['left', 'Left'], ['right', 'Right'], ['top', 'Top'], ['flat', 'Laid flat']];
 
 export function App() {
-  const { tab, setTab, design, painted, setPainted, undo, redo, notice, selected, line, live, showBase } = useForge();
+  const { tab, setTab, design, painted, setPainted, printer, setPrinter, undo, redo, notice, selected, line, live, showBase } = useForge();
   const past = useForge((s) => s.past.length);
   const future = useForge((s) => s.future.length);
   const { plate, busy, error, design: shown } = useBuilt();
@@ -48,6 +49,7 @@ export function App() {
   const panel = useRef<HTMLDivElement>(null);
   const rail = useRef<HTMLElement>(null);
   const [colours, setColours] = useState(false);
+  const [printing, setPrinting] = useState(false);
   const [view, setView] = useState<View>('angle');
   const [strip, setStrip] = useState<ReturnType<Viewer['strip']>>(null);
   const first = design.lines[0];
@@ -98,6 +100,7 @@ export function App() {
   // new colours wait for the shape they belong to
   const showing = shown && !sameShape(shown, design) ? shown.paint : design.paint;
   useEffect(() => viewer.current?.setPaint(showing, painted), [showing, painted, plate]);
+  useEffect(() => viewer.current?.setPrinter(printer), [printer]);
   useEffect(() => viewer.current?.showBase(showBase), [showBase]);
   useEffect(() => viewer.current?.refresh(), [plate, tab, selected, line]);
   useEffect(() => {
@@ -171,7 +174,7 @@ export function App() {
     const st = useForge.getState();
     st.load(firstDesign());
     st.setSide('both');
-    useForge.setState({ painted: true, showBase: true });
+    useForge.setState({ painted: true, printer: null, showBase: true });
     look('angle');
     st.say('Back to the starting plate. Undo brings yours back.');
   };
@@ -219,8 +222,20 @@ export function App() {
         <div className="canvas" ref={host} data-ready={(!busy && !!plate) || undefined} />
         <div className="views" role="group" aria-label="View">{VIEWS.filter(([v]) => !flat || ['angle', 'top', 'flat'].includes(v)).map(([v, n]) => <button key={v} aria-pressed={view === v} onClick={() => look(v)}>{n}</button>)}</div>
         <div className="painter">
-          <button aria-pressed={painted} onClick={() => setPainted(!painted)}>Paint preview</button>
-          <button aria-expanded={colours} onClick={() => setColours(!colours)}>Colours</button>
+          <button aria-pressed={painted && !printer} onClick={() => setPainted(printer ? true : !painted)}>Paint preview</button>
+          <button aria-expanded={printing} aria-pressed={!!printer} onClick={() => { setPrinting(!printing); setColours(false); }} title="See how it will look printed, layer by layer">
+            {printer ? `Printed: ${PRINTERS[printer].short}` : 'Print preview'}
+          </button>
+          <button aria-expanded={colours} onClick={() => { setColours(!colours); setPrinting(false); }}>Colours</button>
+          {printing && (
+            <div className="pop printers" role="group" aria-label="Print preview">
+              <p>The plate in orange plastic, printed back-down: every layer shows, and detail too fine for the nozzle melts away.</p>
+              <button aria-pressed={!printer} onClick={() => { setPrinter(null); setPrinting(false); }}>Off, as designed</button>
+              {PRINTER_IDS.map((id) => (
+                <button key={id} aria-pressed={printer === id} onClick={() => { setPrinter(id); setPrinting(false); }}>{PRINTERS[id].name}</button>
+              ))}
+            </div>
+          )}
           {colours && <div className="pop"><Swatches /><button className="link" onClick={() => { setTab('materials'); setColours(false); }}>All paints and schemes</button></div>}
         </div>
         {strip && <button className="strip-pick" style={{ left: strip.x, bottom: strip.y, width: strip.w, height: strip.h }} onClick={() => look('flat')} aria-label="Lay the plate flat to work on it" title="The whole plate, unrolled. Click to work on it." />}

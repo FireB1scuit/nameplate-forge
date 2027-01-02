@@ -4,6 +4,7 @@ import {
   newDesign, newLine, newSymbol, slopeOf, trimOf,
   type Art, type Coat, type Design, type End, type Field, type Line, type Paint, type Plate, type Rim, type Surface, type SymbolLayer, type Trim, type Zone,
 } from './design';
+import type { PrinterId } from './geometry/printlook';
 
 export type Tab = 'presets' | 'name' | 'fonts' | 'base' | 'plate' | 'texture' | 'top' | 'bottom' | 'corners' | 'symbols' | 'materials' | 'save';
 export type Side = 'both' | 'left' | 'right';
@@ -21,6 +22,8 @@ interface State {
   past: Design[];
   future: Design[];
   painted: boolean; // the paint preview is on
+  /** the print preview: the plate in orange plastic as this printer would make it */
+  printer: PrinterId | null;
   showBase: boolean;
   notice: { text: string; bad?: boolean } | null;
   setTab: (t: Tab) => void;
@@ -34,6 +37,7 @@ interface State {
   redo: () => void;
   load: (d: Design) => void;
   setPainted: (on: boolean) => void;
+  setPrinter: (p: PrinterId | null) => void;
   setShowBase: (on: boolean) => void;
   say: (text: string, bad?: boolean) => void;
 }
@@ -44,7 +48,7 @@ let lastPush = 0;
 let noticeTimer: ReturnType<typeof setTimeout> | undefined;
 
 export const useForge = create<State>((set, get) => ({
-  design: newDesign(), tab: 'presets', selected: null, line: null, side: 'both', live: false, past: [], future: [], painted: true, showBase: true, notice: null,
+  design: newDesign(), tab: 'presets', selected: null, line: null, side: 'both', live: false, past: [], future: [], painted: true, printer: null, showBase: true, notice: null,
   setTab: (tab) => set({ tab }),
   select: (selected) => set({ selected }),
   selectLine: (line) => set({ line }),
@@ -90,7 +94,9 @@ export const useForge = create<State>((set, get) => ({
     lastPush = 0;
     set({ past: [...get().past.slice(1 - DEEP), get().design], future: [], design: d, selected: null, line: null });
   },
-  setPainted: (painted) => set({ painted }),
+  // showing paint and showing bare plastic are two different looks, so picking one ends the other
+  setPainted: (painted) => set({ painted, printer: null }),
+  setPrinter: (printer) => set({ printer }),
   setShowBase: (showBase) => set({ showBase }),
   say: (text, bad) => {
     clearTimeout(noticeTimer);
