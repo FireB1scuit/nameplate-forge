@@ -48,6 +48,13 @@ describe('printed heights', () => {
     // resin works finer than the grid, so it is drawn exactly as sculpted
     expect(printedHeights(h, m, 20, coarse, PRINTERS.resin)).toBe(h);
   });
+  it('standing on a base, only detail thin along the plate is lost: up it, the layers make it', () => {
+    const h = new Float32Array(nu * nv).fill(1);
+    for (let j = 0; j < nv; j++) for (let i = 0; i < nu; i++) if (Math.abs(j * step - 0.5) <= 0.05) h[j * nu + i] = 1.5;
+    expect(peak(printedHeights(h, nu, nv, step, PRINTERS.fdm04, true))).toBeCloseTo(1.5);
+    expect(peak(printedHeights(h, nu, nv, step, PRINTERS.fdm04, false))).toBeCloseTo(1);
+    expect(peak(printedHeights(ridge(0.1), nu, nv, step, PRINTERS.fdm04, true))).toBeCloseTo(1);
+  });
   it('is quick enough on the largest map the app makes', () => {
     const big = 1500;
     const h = new Float32Array(big * 600);

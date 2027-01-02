@@ -13,7 +13,7 @@ export type Request =
   | { type: 'font'; id: string; bytes: ArrayBuffer; variation?: Record<string, number> }
   | { type: 'build'; id: number; design: Design; quality: Quality }
   | { type: 'file'; id: number; design: Design; options: FileOptions }
-  | { type: 'printed'; id: number; height: Float32Array; nu: number; nv: number; step: number; printer: PrinterId };
+  | { type: 'printed'; id: number; height: Float32Array; nu: number; nv: number; step: number; printer: PrinterId; standing: boolean };
 export type Response =
   | { type: 'built'; id: number; plate: Built; quality: Quality; ms: number }
   | { type: 'file'; id: number; parts: FilePart[]; normal: Vec3; volume: number }
@@ -46,7 +46,7 @@ self.onmessage = async (ev: MessageEvent<Request>) => {
     return;
   }
   if (msg.type === 'printed') {
-    const h = printedHeights(msg.height, msg.nu, msg.nv, msg.step, PRINTERS[msg.printer]);
+    const h = printedHeights(msg.height, msg.nu, msg.nv, msg.step, PRINTERS[msg.printer], msg.standing);
     send({ type: 'printed', id: msg.id, height: h }, [h.buffer]);
     return;
   }

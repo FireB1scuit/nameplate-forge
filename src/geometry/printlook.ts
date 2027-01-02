@@ -1,6 +1,7 @@
 // How a plate comes off a printer: the printers the print preview knows, and the height map as the
-// nozzle can actually lay it down. The plate is printed back-down, so its layers are slices of the
-// height map and its finest detail is limited by how wide a line of plastic (or a resin pixel) is.
+// nozzle can actually lay it down. The model is printed standing just as it sits on its base, so its
+// layers are horizontal slices, and across each slice the finest detail is limited by how wide a
+// line of plastic (or a resin pixel) is.
 
 export type PrinterId = 'resin' | 'fdm04' | 'fdm02';
 export interface Printer {
@@ -76,10 +77,15 @@ function disc(src: Float32Array, nu: number, nv: number, r: number, least: boole
 /**
  * The height map as the printer can draw it: raised detail narrower than it can print is gone and
  * grooves too narrow for it are filled. The layers themselves are drawn by the viewer.
+ *
+ * A plate standing on its base runs along the printer's bed, so only its length lies across the
+ * nozzle's path; up the plate, detail is made by the layers instead. A plate with no base lies
+ * flat, and is limited by the nozzle every way.
  */
-export function printedHeights(h: Float32Array, nu: number, nv: number, step: number, p: Printer): Float32Array {
+export function printedHeights(h: Float32Array, nu: number, nv: number, step: number, p: Printer, standing = false): Float32Array {
   const r = Math.round((p.line * KEEP) / step);
   if (r < 1) return h;
-  const opened = disc(disc(h, nu, nv, r, true), nu, nv, r, false);
-  return disc(disc(opened, nu, nv, r, false), nu, nv, r, true);
+  const by = standing ? (src: Float32Array, least: boolean) => slide(src, nu, nv, r, least) : (src: Float32Array, least: boolean) => disc(src, nu, nv, r, least);
+  const opened = by(by(h, true), false);
+  return by(by(opened, false), true);
 }

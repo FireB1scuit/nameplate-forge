@@ -77,12 +77,12 @@ async function ask<T extends Answer['type']>(design: Design, m: (id: number, d: 
   });
 }
 /** The height map as a printer would make it, worked out off the main thread. */
-export function printedOf(z: Zoned, printer: PrinterId): Promise<Float32Array> {
+export function printedOf(z: Zoned, printer: PrinterId, standing: boolean): Promise<Float32Array> {
   const id = nextId++;
   return new Promise((ok, no) => {
     waiting.set(id, { ok: (r) => ok((r as Extract<Response, { type: 'printed' }>).height), no });
     const height = z.height.slice(); // the plate on screen keeps its own
-    post({ type: 'printed', id, height, nu: z.nu, nv: z.nv, step: z.step, printer }, [height.buffer]);
+    post({ type: 'printed', id, height, nu: z.nu, nv: z.nv, step: z.step, printer, standing }, [height.buffer]);
   });
 }
 /** The finished parts, at full detail, for downloading. */

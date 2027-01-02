@@ -34,7 +34,7 @@ const ROUGH: Record<Finish, number> = { matt: 0.92, satin: 0.55, gloss: 0.2, met
  * uPrint: layer height, on, how round a layer's edge is, nozzle width (0 for resin).
  */
 const PRINTED = /* glsl */ `
-  uniform sampler2D uH; uniform vec4 uPrint; uniform float uBack; uniform vec4 uGrid; uniform float uStep;
+  uniform sampler2D uH; uniform vec4 uPrint; uniform vec4 uGrid; uniform float uStep;
   float printed(vec2 p) {
     vec2 q = clamp((p - uGrid.xy) / uStep, vec2(0.0), uGrid.zw - 1.001);
     ivec2 i = ivec2(floor(q)); vec2 f = q - vec2(i);
@@ -45,7 +45,8 @@ const PRINTED = /* glsl */ `
 const MORPH = /* glsl */ `
   attribute vec3 flatPos; attribute vec3 along; attribute vec3 out_; attribute float front;
   uniform float uFlat; uniform vec3 uShift;
-  varying vec2 vPlate; varying vec3 vAlong; varying vec3 vOut; varying float vFront; varying vec3 vWorld; varying float vH;
+  varying vec2 vPlate; varying vec3 vAlong; varying vec3 vOut; varying float vFront; varying vec3 vWorld;
+  varying vec3 vBed; varying vec3 vAlong0; varying vec3 vOut0;
   ${PRINTED}
 `;
 /** The front moves to where the printer can put it: detail too fine for it sinks back into the plate. */
@@ -117,7 +118,6 @@ export class Viewer {
     uWash: { value: new THREE.Vector2(0.3, 0) },
     uH: { value: null as THREE.Texture | null },
     uPrint: { value: new THREE.Vector4() },
-    uBack: { value: 0 },
   };
   private paint: { p: Paint; on: boolean } | null = null;
   private printer: PrinterId | null = null;
@@ -145,7 +145,7 @@ export class Viewer {
     private host: HTMLElement,
     private open: (t: Tab, id?: string) => void,
     /** works out a printed height map off the main thread; without it, it is done here */
-    private printed?: (z: Zoned, id: PrinterId) => Promise<Float32Array>,
+    private printed?: (z: Zoned, id: PrinterId, standing: boolean) => Promise<Float32Array>,
   ) {
     const r = (this.renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true }));
     r.setPixelRatio(Math.min(2, devicePixelRatio));
@@ -238,44 +238,46 @@ export class Viewer {
           '#include <begin_vertex>',
           `${MORPH_POS}
           vPlate = flatPos.xy; vFront = front; vWorld = transformed;
-          vH = uPrint.y > 0.5 && front > 0.5 ? printed(flatPos.xy) : flatPos.z; // where the printer puts it
+          // where it is on the base, as printed: the layers are slices of the model standing as it is
+          vBed = position + (uPrint.y > 0.5 && front > 0.5 ? out_ * (printed(flatPos.xy) - flatPos.z) : vec3(0.0));
+          vAlong0 = along; vOut0 = out_;
           vAlong = mix(along, vec3(1.0, 0.0, 0.0), uFlat); vOut = mix(out_, vec3(0.0, 0.0, 1.0), uFlat);`,
         );
       s.fragmentShader = s.fragmentShader
         .replace(
           '#include <common>',
           `#include <common>
-          varying vec2 vPlate; varying vec3 vAlong; varying vec3 vOut; varying float vFront; varying vec3 vWorld; varying float vH;
+          varying vec2 vPlate; varying vec3 vAlong; varying vec3 vOut; varying float vFront; varying vec3 vWorld;
+          varying vec3 vBed; varying vec3 vAlong0; varying vec3 vOut0;
           uniform sampler2D uA, uB, uC, uTilt;
           ${PRINTED}
           uniform vec3 uCol[${n}]; uniform vec3 uFin[${n}]; uniform vec2 uWash;
           float zoneEdge(float v) { float w = max(fwidth(v), 1e-4) * 0.75; return smoothstep(0.5 - w, 0.5 + w, v); }
           void lay(inout vec3 c, inout vec3 f, int z, float k) { c = mix(c, uCol[z], k); f = mix(f, uFin[z], k); }
-          // the plate printed back-down: each layer a flat step whose edge is a squashed bead of plastic
-          vec3 layered(vec3 nW, vec3 up, vec3 nT, vec3 nS, inout vec3 col) {
-            float h; vec3 side; float slope;
+          // printed standing just as it sits on the base: every layer a horizontal slice, whose flat top
+          // faces up and whose edge is a squashed bead of plastic
+          vec3 layered(vec3 nT, vec3 nS, vec3 nO, inout vec3 col) {
+            vec3 o0 = normalize(vOut0), t0 = normalize(vAlong0 - o0 * dot(vAlong0, o0)), s0 = cross(o0, t0);
+            vec3 n0; // the printed surface on the base, before it is cut into layers
             if (vFront > 0.5) {
               float e = uStep;
               vec2 g = vec2(printed(vPlate + vec2(e, 0.0)) - printed(vPlate - vec2(e, 0.0)), printed(vPlate + vec2(0.0, e)) - printed(vPlate - vec2(0.0, e))) / (2.0 * e);
-              h = printed(vPlate);
-              nW = normalize(up - g.x * nT - g.y * nS);
-              slope = length(g);
-              side = slope > 1e-4 ? -normalize(g.x * nT + g.y * nS) : nT;
-            } else {
-              float c = dot(nW, up);
-              if (c < -0.3) return nW; // the back lies on the bed
-              h = vH;
-              vec3 across = nW - up * c;
-              slope = length(across) / max(abs(c), 1e-3);
-              side = length(across) > 1e-4 ? normalize(across) : nT;
-            }
-            float t = (h - uBack) / uPrint.x + 0.002;
+              n0 = normalize(o0 - g.x * t0 - g.y * s0);
+            } else n0 = normalize(cross(dFdx(vBed), dFdy(vBed)));
+            const vec3 up = vec3(0.0, 0.0, 1.0);
+            float c = n0.z;
+            vec3 across = n0 - up * c;
+            float wide = length(across);
+            vec3 side = wide > 1e-4 ? across / wide : t0;
+            float slope = wide / max(abs(c), 1e-3);
+            vec3 top = c >= 0.0 ? up : -up;
+            float t = vBed.z / uPrint.x + 0.002;
             float f = fract(t);
             // fine enough to see: layer lines smaller than a pixel just blur to the plain surface
             float seen = 1.0 - smoothstep(0.3, 0.65, fwidth(t));
             // the steeper it is, the more of each step is the layer's edge rather than its flat top
             float k = clamp(slope * 0.55 / (1.0 + slope * 0.55), 0.0, 1.0);
-            vec3 n = up;
+            vec3 n = top;
             if (f > 1.0 - k) {
               float r = (f - (1.0 - k)) / max(k, 1e-4);
               float y = mix(-uPrint.z, uPrint.z, r);
@@ -283,11 +285,13 @@ export class Viewer {
               col *= 1.0 - 0.32 * seen * (1.0 - smoothstep(0.0, 0.22, r)) * uPrint.z; // the seam under each bead
             } else if (uPrint.w > 0.0) {
               // the top of each layer is drawn in lines a nozzle wide, at 45 degrees
-              float a = dot(vPlate, vec2(0.7071, 0.7071)) / uPrint.w;
+              float a = dot(vBed.xy, vec2(0.7071, 0.7071)) / uPrint.w;
               float lines = (1.0 - smoothstep(0.15, 0.45, fwidth(a))) * (1.0 - k);
-              n = normalize(up + (nT + nS) * 0.7071 * sin(a * 6.2832) * 0.16 * lines);
+              n = normalize(top + vec3(0.7071, 0.7071, 0.0) * sin(a * 6.2832) * 0.16 * lines);
             }
-            return normalize(mix(nW, n, seen));
+            n = normalize(mix(n0, n, seen));
+            // carried from the plate on the base to wherever it is shown, laid flat or not
+            return normalize(nT * dot(n, t0) + nS * dot(n, s0) + nO * dot(n, o0));
           }`,
         )
         .replace(
@@ -320,7 +324,7 @@ export class Viewer {
           vec3 nO = normalize(vOut), nT = normalize(vAlong - nO * dot(vAlong, nO)), nS = cross(nO, nT);
           vec2 tilt = texture2D(uTilt, uvz).rg;
           vec3 nW = vFront > 0.5 ? normalize(nT * tilt.x + nS * tilt.y + nO * sqrt(max(0.0, 1.0 - dot(tilt, tilt)))) : normalize(cross(dFdx(vWorld), dFdy(vWorld)));
-          if (uPrint.y > 0.5) nW = layered(nW, nO, nT, nS, diffuseColor.rgb);
+          if (uPrint.y > 0.5) nW = layered(nT, nS, nO, diffuseColor.rgb);
           vec3 normal = normalize((viewMatrix * vec4(nW, 0.0)).xyz); vec3 nonPerturbedNormal = normal;`,
         )
         .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance = diffuseColor.rgb * fin.z * 1.6;')
@@ -430,7 +434,6 @@ export class Viewer {
     this.u.uStep.value = z.step;
     const lift = d.base.shape === 'flat' ? 0 : d.plate.gap;
     this.u.uShift.value.set(0, -(b.info.y0 + b.info.y1) / 2, -lift);
-    this.u.uBack.value = z.back;
     this.prints.clear();
     this.asked.clear();
     this.applyPrint();
@@ -466,11 +469,12 @@ export class Viewer {
       return void (this.dirty = true);
     }
     const pr = PRINTERS[id];
+    const standing = this.design?.base.shape !== 'flat';
     this.u.uPrint.value.set(pr.layer, 1, pr.round, id === 'resin' ? 0 : pr.line);
     const have = this.prints.get(id);
     if (have) return this.setHeights(have);
     if (!this.printed) {
-      const h = printedHeights(z.height, z.nu, z.nv, z.step, pr);
+      const h = printedHeights(z.height, z.nu, z.nv, z.step, pr, standing);
       this.prints.set(id, h);
       return this.setHeights(h);
     }
@@ -478,7 +482,7 @@ export class Viewer {
     this.setHeights(z.height);
     if (this.asked.has(id)) return;
     this.asked.add(id);
-    this.printed(z, id).then(
+    this.printed(z, id, standing).then(
       (h) => {
         if (this.built !== b) return;
         this.prints.set(id, h);

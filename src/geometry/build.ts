@@ -24,8 +24,6 @@ export interface Zoned extends Grid, Zones {
   tilt: Uint16Array;
   /** height of the front at each grid point, mm, as the plate's own flat layout has it */
   height: Float32Array;
-  /** height of the plate's back, where the first layer is laid, mm */
-  back: number;
 }
 
 /**
@@ -450,7 +448,7 @@ export function buildPlate(M: ManifoldToplevel, d: Design, q: Quality, assets: A
   const bb = p.body.boundingBox();
   const out: Built = {
     ...meshOf(p),
-    zones: { ...p.grid, ...p.heights.zones, tilt: tiltOf(p.grid, p.front), height: p.front, back: p.back },
+    zones: { ...p.grid, ...p.heights.zones, tilt: tiltOf(p.grid, p.front), height: p.front },
     volume: p.body.volume(),
     size: [bb.max[0] - bb.min[0], bb.max[1] - bb.min[1], bb.max[2] - bb.min[2]],
     info: planInfo(p.plan, (l) => assets.field(l.art)),
