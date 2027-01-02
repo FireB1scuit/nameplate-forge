@@ -325,12 +325,18 @@ input[type='range']:focus-visible { outline-offset: 2px; }
 .painter { right: 12px; }
 .views button, .painter > button { min-height: 34px; padding: 4px 12px; background: var(--paper); border: 0; border-radius: 0; font: 500 15px var(--label); }
 :is(.views, .painter) > button:first-child { border-radius: 7px 0 0 7px; }
-.views button:last-child, .painter > button:nth-of-type(2) { border-radius: 0 7px 7px 0; }
+.views button:last-child, .painter > button:nth-of-type(3) { border-radius: 0 7px 7px 0; }
 .views button:hover, .painter > button:hover { background: var(--paper-2); }
 .views button[aria-pressed='true'], .painter > button[aria-pressed='true'] { background: var(--mat); color: var(--on); }
 .painter > button[aria-expanded='true'] { background: var(--ink); color: var(--on); }
 .pop { position: absolute; top: calc(100% + 8px); right: -1px; width: 318px; max-height: min(66vh, 560px); overflow: auto; padding: 12px; background: var(--sheet); border: 1px solid var(--edge); box-shadow: 0 10px 34px #02060f99; }
 .pop .link { margin-top: 12px; }
+.printers { display: grid; gap: 6px; }
+.pop .note { margin: 0 0 10px; font-size: 14px; line-height: 1.35; color: var(--dim); }
+.printers p { margin: 0 0 4px; font-size: 14px; line-height: 1.35; color: var(--dim); }
+.printers button { min-height: 34px; padding: 4px 10px; text-align: left; background: var(--paper); border: 1px solid var(--line); font: 500 15px var(--label); }
+.printers button:hover { background: var(--paper-2); }
+.printers button[aria-pressed='true'] { background: var(--mat); color: var(--on); }
 .status { position: absolute; left: 12px; bottom: 12px; padding: 4px 10px; background: #0f1b36e6; border-radius: 6px; font-variant-numeric: tabular-nums; font-size: 14.500px; }
 .status b { color: var(--bad); font-weight: 600; }
 .status i { font-style: normal; color: var(--dim); margin-left: 10px; }

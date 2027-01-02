@@ -117,3 +117,30 @@ test('Reset starts again, and Undo brings the plate back', async ({ page }) => {
   await page.getByRole('button', { name: 'Undo', exact: true }).click();
   expect(await design(page)).toEqual(mine);
 });
+
+test('the print preview shows each printer, and Paint preview ends it', async ({ page }) => {
+  await settled(page);
+  const stage = page.locator('.stage');
+  const pick = async (name: string) => {
+    await stage.getByRole('button', { name: /Print preview|Printed:/ }).click();
+    await stage.getByRole('group', { name: 'Print preview' }).getByRole('button', { name }).click();
+  };
+  const shots: Record<string, Buffer> = { designed: await page.locator('.canvas canvas').screenshot() };
+  for (const [name, key] of [['Resin printer, 0.05 mm layers', 'resin'], ['FDM, 0.4 mm nozzle, 0.08 mm layers', 'fdm04'], ['FDM, 0.2 mm nozzle, 0.08 mm layers', 'fdm02']] as const) {
+    await pick(name);
+    expect(await page.evaluate(() => (window.forge.store.getState() as unknown as { printer: string }).printer)).toBe(key);
+    // the printed heights come back from the worker, then two frames draw them
+    await page.waitForFunction((k) => (window.forge.viewer as unknown as { prints: Map<string, unknown> }).prints.has(k), key);
+    await page.evaluate(() => new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(ok))));
+    shots[key] = await page.locator('.canvas canvas').screenshot();
+  }
+  await expect(stage.getByRole('button', { name: 'Printed: FDM 0.2' })).toHaveAttribute('aria-pressed', 'true');
+  expect(shots.fdm04.equals(shots.designed)).toBe(false);
+  expect(shots.fdm04.equals(shots.resin)).toBe(false);
+  await stage.getByRole('button', { name: 'Paint preview' }).click();
+  expect(await page.evaluate(() => (window.forge.store.getState() as unknown as { printer: string | null }).printer)).toBeNull();
+  await expect(stage.getByRole('button', { name: 'Print preview' })).toHaveAttribute('aria-pressed', 'false');
+  await pick('FDM, 0.4 mm nozzle, 0.08 mm layers');
+  await page.getByRole('button', { name: 'Reset', exact: true }).click();
+  await expect(stage.getByRole('button', { name: 'Print preview' })).toHaveAttribute('aria-pressed', 'false');
+});
