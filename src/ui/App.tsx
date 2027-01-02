@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { settled, startBuilding, useBuilt } from '../builder';
+import { printedOf, settled, startBuilding, useBuilt } from '../builder';
 import { baseLabel } from '../data/bases';
 import { cssFamily, cssWeight } from '../data/fonts';
 import { sameShape } from '../design';
@@ -64,7 +64,7 @@ export function App() {
       st.setTab(t);
     };
     try {
-      viewer.current = new Viewer(host.current!, open);
+      viewer.current = new Viewer(host.current!, open, printedOf);
     } catch {
       useBuilt.setState({ busy: false, error: 'This browser could not start 3D graphics. Try turning on hardware acceleration.' });
       return;
@@ -222,7 +222,7 @@ export function App() {
         <div className="canvas" ref={host} data-ready={(!busy && !!plate) || undefined} />
         <div className="views" role="group" aria-label="View">{VIEWS.filter(([v]) => !flat || ['angle', 'top', 'flat'].includes(v)).map(([v, n]) => <button key={v} aria-pressed={view === v} onClick={() => look(v)}>{n}</button>)}</div>
         <div className="painter">
-          <button aria-pressed={painted && !printer} onClick={() => setPainted(printer ? true : !painted)}>Paint preview</button>
+          <button aria-pressed={painted && !printer} onClick={() => (printer ? setPrinter(null) : setPainted(!painted))}>Paint preview</button>
           <button aria-expanded={printing} aria-pressed={!!printer} onClick={() => { setPrinting(!printing); setColours(false); }} title="See how it will look printed, layer by layer">
             {printer ? `Printed: ${PRINTERS[printer].short}` : 'Print preview'}
           </button>
@@ -236,7 +236,7 @@ export function App() {
               ))}
             </div>
           )}
-          {colours && <div className="pop"><Swatches /><button className="link" onClick={() => { setTab('materials'); setColours(false); }}>All paints and schemes</button></div>}
+          {colours && <div className="pop">{printer && <p className="note">The print preview is on, so the plate shows as bare plastic. Picking a colour ends it.</p>}<Swatches /><button className="link" onClick={() => { setTab('materials'); setColours(false); }}>All paints and schemes</button></div>}
         </div>
         {strip && <button className="strip-pick" style={{ left: strip.x, bottom: strip.y, width: strip.w, height: strip.h }} onClick={() => look('flat')} aria-label="Lay the plate flat to work on it" title="The whole plate, unrolled. Click to work on it." />}
         <p className="status" role="status">

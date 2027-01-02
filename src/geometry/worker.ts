@@ -4,6 +4,7 @@ import wasmUrl from 'manifold-3d/manifold.wasm?url';
 import { artKey, type Art, type Design } from '../design';
 import { buildPlate, filePlate, type Assets, type Built, type FileOptions, type FilePart, type Quality } from './build';
 import type { Vec3 } from './conemap';
+import { PRINTERS, printedHeights, type PrinterId } from './printlook';
 import { makeField, type ArtField, type Mask } from './relief';
 import { parseFont, type LoadedFont } from './text';
 
@@ -11,10 +12,12 @@ export type Request =
   | { type: 'art'; key: string; mask: Mask }
   | { type: 'font'; id: string; bytes: ArrayBuffer; variation?: Record<string, number> }
   | { type: 'build'; id: number; design: Design; quality: Quality }
-  | { type: 'file'; id: number; design: Design; options: FileOptions };
+  | { type: 'file'; id: number; design: Design; options: FileOptions }
+  | { type: 'printed'; id: number; height: Float32Array; nu: number; nv: number; step: number; printer: PrinterId };
 export type Response =
   | { type: 'built'; id: number; plate: Built; quality: Quality; ms: number }
   | { type: 'file'; id: number; parts: FilePart[]; normal: Vec3; volume: number }
+  | { type: 'printed'; id: number; height: Float32Array }
   | { type: 'failed'; id: number; message: string }
   | { type: 'badfont'; id: string };
 
@@ -40,6 +43,11 @@ self.onmessage = async (ev: MessageEvent<Request>) => {
     } catch {
       send({ type: 'badfont', id: msg.id });
     }
+    return;
+  }
+  if (msg.type === 'printed') {
+    const h = printedHeights(msg.height, msg.nu, msg.nv, msg.step, PRINTERS[msg.printer]);
+    send({ type: 'printed', id: msg.id, height: h }, [h.buffer]);
     return;
   }
   try {

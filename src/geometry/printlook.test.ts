@@ -38,4 +38,24 @@ describe('printed heights', () => {
     expect(out[5 * nu + 100]).toBeCloseTo(1);
     expect(out[5 * nu + 60]).toBeCloseTo(1.5);
   });
+  it('at the coarse step used while dragging, the two nozzles still differ', () => {
+    const coarse = 0.075;
+    const m = 60;
+    const h = new Float32Array(m * 20).fill(1);
+    for (let j = 0; j < 20; j++) for (let i = 0; i < m; i++) if (Math.abs(i * coarse - 2.25) <= 0.12) h[j * m + i] = 1.5;
+    expect(peak(printedHeights(h, m, 20, coarse, PRINTERS.fdm04))).toBeCloseTo(1);
+    expect(peak(printedHeights(h, m, 20, coarse, PRINTERS.fdm02))).toBeCloseTo(1.5);
+    // resin works finer than the grid, so it is drawn exactly as sculpted
+    expect(printedHeights(h, m, 20, coarse, PRINTERS.resin)).toBe(h);
+  });
+  it('is quick enough on the largest map the app makes', () => {
+    const big = 1500;
+    const h = new Float32Array(big * 600);
+    for (let o = 0; o < h.length; o++) h[o] = 1 + ((o * 7919) % 97) / 200;
+    const t = performance.now();
+    printedHeights(h, big, 600, 0.025, PRINTERS.fdm04);
+    const ms = performance.now() - t;
+    console.log(`900k points, FDM 0.4: ${ms.toFixed(0)} ms`);
+    expect(ms).toBeLessThan(2000);
+  });
 });

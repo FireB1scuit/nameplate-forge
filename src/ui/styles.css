@@ -332,6 +332,7 @@ input[type='range']:focus-visible { outline-offset: 2px; }
 .pop { position: absolute; top: calc(100% + 8px); right: -1px; width: 318px; max-height: min(66vh, 560px); overflow: auto; padding: 12px; background: var(--sheet); border: 1px solid var(--edge); box-shadow: 0 10px 34px #02060f99; }
 .pop .link { margin-top: 12px; }
 .printers { display: grid; gap: 6px; }
+.pop .note { margin: 0 0 10px; font-size: 14px; line-height: 1.35; color: var(--dim); }
 .printers p { margin: 0 0 4px; font-size: 14px; line-height: 1.35; color: var(--dim); }
 .printers button { min-height: 34px; padding: 4px 10px; text-align: left; background: var(--paper); border: 1px solid var(--line); font: 500 15px var(--label); }
 .printers button:hover { background: var(--paper-2); }

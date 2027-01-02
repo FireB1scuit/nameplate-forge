@@ -4,7 +4,8 @@ import { rasterise } from './art/raster';
 import { artKey, artsIn, fontsIn, sameShape, type Art, type Design } from './design';
 import { FONTS, fontFor, findFont } from './data/fonts';
 import { fontBytes } from './fontfaces';
-import type { Built, FileOptions, Quality } from './geometry/build';
+import type { Built, FileOptions, Quality, Zoned } from './geometry/build';
+import type { PrinterId } from './geometry/printlook';
 import type { Request, Response } from './geometry/worker';
 import { useForge } from './store';
 
@@ -73,6 +74,15 @@ async function ask<T extends Answer['type']>(design: Design, m: (id: number, d: 
   return new Promise<Extract<Response, { type: T }>>((ok, no) => {
     waiting.set(id, { ok: ok as (r: Answer) => void, no });
     post(m(id, d));
+  });
+}
+/** The height map as a printer would make it, worked out off the main thread. */
+export function printedOf(z: Zoned, printer: PrinterId): Promise<Float32Array> {
+  const id = nextId++;
+  return new Promise((ok, no) => {
+    waiting.set(id, { ok: (r) => ok((r as Extract<Response, { type: 'printed' }>).height), no });
+    const height = z.height.slice(); // the plate on screen keeps its own
+    post({ type: 'printed', id, height, nu: z.nu, nv: z.nv, step: z.step, printer }, [height.buffer]);
   });
 }
 /** The finished parts, at full detail, for downloading. */

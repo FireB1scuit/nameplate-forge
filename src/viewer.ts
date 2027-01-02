@@ -9,7 +9,7 @@ import { toCreasedNormals } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { Base } from './data/bases';
 import { MATERIALS, ZONES, coatOf, isGear, type Design, type Finish, type Paint } from './design';
 import { PlateSurface, baseRing } from './geometry/basemap';
-import { STRIDE, type Built } from './geometry/build';
+import { STRIDE, type Built, type Zoned } from './geometry/build';
 import { PRINTERS, printedHeights, type PrinterId } from './geometry/printlook';
 import type { Vec2, Vec3 } from './geometry/conemap';
 import { edit, useForge, type Tab } from './store';
@@ -123,6 +123,10 @@ export class Viewer {
   private printer: PrinterId | null = null;
   /** printed height maps already worked out, for the plate now showing */
   private prints = new Map<PrinterId, Float32Array>();
+  /** printed height maps the worker has been asked for, for the plate now showing */
+  private asked = new Set<PrinterId>();
+  /** the height map the print preview is drawing from */
+  private heights: Float32Array | null = null;
   private built: Built | null = null;
   private design: Design | null = null;
   private surf: PlateSurface | null = null;
@@ -137,7 +141,12 @@ export class Viewer {
   private still = matchMedia('(prefers-reduced-motion: reduce)').matches;
   private touched = false; // someone has turned the view themselves
 
-  constructor(private host: HTMLElement, private open: (t: Tab, id?: string) => void) {
+  constructor(
+    private host: HTMLElement,
+    private open: (t: Tab, id?: string) => void,
+    /** works out a printed height map off the main thread; without it, it is done here */
+    private printed?: (z: Zoned, id: PrinterId) => Promise<Float32Array>,
+  ) {
     const r = (this.renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true }));
     r.setPixelRatio(Math.min(2, devicePixelRatio));
     r.toneMapping = THREE.NeutralToneMapping;
@@ -228,7 +237,8 @@ export class Viewer {
         .replace(
           '#include <begin_vertex>',
           `${MORPH_POS}
-          vPlate = flatPos.xy; vFront = front; vWorld = transformed; vH = flatPos.z;
+          vPlate = flatPos.xy; vFront = front; vWorld = transformed;
+          vH = uPrint.y > 0.5 && front > 0.5 ? printed(flatPos.xy) : flatPos.z; // where the printer puts it
           vAlong = mix(along, vec3(1.0, 0.0, 0.0), uFlat); vOut = mix(out_, vec3(0.0, 0.0, 1.0), uFlat);`,
         );
       s.fragmentShader = s.fragmentShader
@@ -420,8 +430,9 @@ export class Viewer {
     this.u.uStep.value = z.step;
     const lift = d.base.shape === 'flat' ? 0 : d.plate.gap;
     this.u.uShift.value.set(0, -(b.info.y0 + b.info.y1) / 2, -lift);
-    this.u.uBack.value = lift;
+    this.u.uBack.value = z.back;
     this.prints.clear();
+    this.asked.clear();
     this.applyPrint();
     if (!before || before.base !== d.base) this.setBase(d.base);
     // a bigger or differently shaped base needs a new camera spot; anything else leaves the view alone
@@ -447,20 +458,49 @@ export class Viewer {
 
   private applyPrint() {
     const id = this.printer;
+    const b = this.built;
+    const z = b?.zones;
+    if (!id || !z) {
+      this.setHeights(null);
+      this.u.uPrint.value.set(0, 0, 0, 0);
+      return void (this.dirty = true);
+    }
+    const pr = PRINTERS[id];
+    this.u.uPrint.value.set(pr.layer, 1, pr.round, id === 'resin' ? 0 : pr.line);
+    const have = this.prints.get(id);
+    if (have) return this.setHeights(have);
+    if (!this.printed) {
+      const h = printedHeights(z.height, z.nu, z.nv, z.step, pr);
+      this.prints.set(id, h);
+      return this.setHeights(h);
+    }
+    // the heights as sculpted stand in for the moment the worker takes
+    this.setHeights(z.height);
+    if (this.asked.has(id)) return;
+    this.asked.add(id);
+    this.printed(z, id).then(
+      (h) => {
+        if (this.built !== b) return;
+        this.prints.set(id, h);
+        if (this.printer === id) this.setHeights(h);
+      },
+      () => this.built === b && this.asked.delete(id),
+    );
+  }
+
+  private setHeights(h: Float32Array | null) {
     const z = this.built?.zones;
+    if (h === this.heights && this.u.uH.value) return;
+    this.heights = h;
     this.u.uH.value?.dispose();
     this.u.uH.value = null;
-    this.u.uPrint.value.set(0, 0, 0, 0);
-    if (!id || !z) return void (this.dirty = true);
-    const pr = PRINTERS[id];
-    let h = this.prints.get(id);
-    if (!h) this.prints.set(id, (h = printedHeights(z.height, z.nu, z.nv, z.step, pr)));
-    const t = new THREE.DataTexture(h as Float32Array<ArrayBuffer>, z.nu, z.nv, THREE.RedFormat, THREE.FloatType);
-    t.minFilter = t.magFilter = THREE.NearestFilter;
-    t.unpackAlignment = 1;
-    t.needsUpdate = true;
-    this.u.uH.value = t;
-    this.u.uPrint.value.set(pr.layer, 1, pr.round, id === 'resin' ? 0 : pr.line);
+    if (h && z) {
+      const t = new THREE.DataTexture(h as Float32Array<ArrayBuffer>, z.nu, z.nv, THREE.RedFormat, THREE.FloatType);
+      t.minFilter = t.magFilter = THREE.NearestFilter;
+      t.unpackAlignment = 1;
+      t.needsUpdate = true;
+      this.u.uH.value = t;
+    }
     this.dirty = true;
   }
 
@@ -471,17 +511,19 @@ export class Viewer {
         this.u.uFin.value[i].set(0.42, 0, 0);
       }
       this.u.uWash.value.set(0, 0);
-      this.dirty = true;
-      return;
     }
-    if (!this.paint) return;
-    const { p, on } = this.paint;
-    ZONES.forEach((z, i) => {
-      const c = coatOf(p, z);
-      this.u.uCol.value[i].set(on ? c.c : RESIN);
-      this.u.uFin.value[i].set(on ? ROUGH[c.f] : 0.62, on && c.f === 'metal' ? 1 : 0, on && c.f === 'glow' ? 1 : 0);
-    });
-    this.u.uWash.value.set(on ? p.wash : 0.5, on ? p.edge : 0.35);
+    if (!this.paint) return void (this.dirty = true);
+    const { p } = this.paint;
+    // the base is the model's own, not part of the print, so the print preview shows it unpainted
+    const on = this.paint.on && !this.printer;
+    if (!this.printer) {
+      ZONES.forEach((z, i) => {
+        const c = coatOf(p, z);
+        this.u.uCol.value[i].set(on ? c.c : RESIN);
+        this.u.uFin.value[i].set(on ? ROUGH[c.f] : 0.62, on && c.f === 'metal' ? 1 : 0, on && c.f === 'glow' ? 1 : 0);
+      });
+      this.u.uWash.value.set(on ? p.wash : 0.5, on ? p.edge : 0.35);
+    }
     const rim = coatOf(p, 'rim');
     const ground = coatOf(p, 'ground');
     this.skirt.color.set(on ? rim.c : '#3a4040');
